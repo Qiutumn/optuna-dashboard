@@ -1,0 +1,56 @@
+export type Direction = "minimize" | "maximize"
+export type TrialState = "Complete" | "Pruned" | "Fail" | "Running" | "Waiting"
+
+export type ParamDef =
+  | {
+      name: string
+      type: "float" | "int"
+      low: number
+      high: number
+      log: boolean
+      step: number | null
+    }
+  | { name: string; type: "categorical"; choices: (string | number | boolean)[] }
+
+export type ParamValue = number | string | boolean | null
+
+export interface Trial {
+  number: number
+  state: TrialState
+  values: (number | null)[] | null
+  /** aligned with Study.params; null when the parameter was not sampled */
+  params: ParamValue[]
+  intermediate: [number, number | null][]
+  userAttrs: Record<string, unknown>
+  start: number // epoch seconds
+  end: number | null
+  worker: number
+}
+
+export interface StudySummary {
+  id: number
+  name: string
+  description: string
+  tags: string[]
+  directions: Direction[]
+  objectiveNames: string[]
+  userAttrs: Record<string, unknown>
+  nTrials: number
+  nParams: number
+  stateCounts: Record<string, number>
+  best: number | null
+  spark: number[]
+  firstStart: number
+  lastActivity: number
+}
+
+export interface Study extends Omit<StudySummary, "spark" | "stateCounts" | "best"> {
+  params: ParamDef[]
+  /** per objective: [paramName, importance] sorted desc */
+  importance: [string, number][][]
+  trials: Trial[]
+  /** derived */
+  stateCounts: Record<TrialState, number>
+  bestTrials: Trial[]
+  userAttrKeys: string[]
+}

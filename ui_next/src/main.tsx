@@ -1,0 +1,82 @@
+import "./index.css"
+import { StrictMode, useEffect, useState } from "react"
+import { createRoot } from "react-dom/client"
+import { href, useRoute } from "./app/router"
+import { StudyProvider } from "./app/studyContext"
+import { CommandPalette } from "./components/CommandPalette"
+import { Shell } from "./components/Shell"
+import { loadStudy } from "./data/loader"
+import { StudyList } from "./pages/StudyList"
+import { StudyPage } from "./pages/StudyPage"
+import type { Study } from "./types"
+
+function useStudyData(id: number | null) {
+  const [state, setState] = useState<{ id: number; study: Study | null; error: string | null } | null>(null)
+  useEffect(() => {
+    if (id === null) return
+    let alive = true
+    setState({ id, study: null, error: null })
+    loadStudy(id).then(
+      (study) => alive && setState({ id, study, error: null }),
+      (e: Error) => alive && setState({ id, study: null, error: e.message }),
+    )
+    return () => {
+      alive = false
+    }
+  }, [id])
+  return state && state.id === id ? state : null
+}
+
+function LoadingStudy() {
+  return (
+    <div className="p-4 space-y-4">
+      <div className="skeleton h-20 w-full" />
+      <div className="grid grid-cols-3 gap-4">
+        <div className="skeleton h-80 col-span-2" />
+        <div className="skeleton h-80" />
+      </div>
+    </div>
+  )
+}
+
+function App() {
+  const route = useRoute()
+  const [palette, setPalette] = useState(false)
+  const studyId = route.page === "study" ? route.studyId : null
+  const data = useStudyData(studyId)
+  const study = data?.study ?? null
+
+  useEffect(() => {
+    document.title = study && route.page === "study" ? `${study.name} · Optuna` : "Optuna Dashboard"
+  }, [study, route.page])
+
+  const crumbs =
+    route.page === "list"
+      ? [{ label: "Studies" }]
+      : [{ label: "Studies", href: href({ page: "list" }) }, { label: study?.name ?? `Study #${studyId}` }]
+
+  return (
+    <>
+      <Shell crumbs={crumbs} onOpenPalette={() => setPalette(true)}>
+        {route.page === "list" ? (
+          <StudyList />
+        ) : data?.error ? (
+          <div className="p-10 text-center text-bad">{data.error}</div>
+        ) : study ? (
+          <StudyProvider key={study.id} study={study}>
+            <StudyPage tab={route.tab} trial={route.trial} param={route.param} />
+          </StudyProvider>
+        ) : (
+          <LoadingStudy />
+        )}
+      </Shell>
+      <CommandPalette open={palette} setOpen={setPalette} study={route.page === "study" ? study : null} />
+    </>
+  )
+}
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
