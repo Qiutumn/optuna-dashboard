@@ -18,6 +18,7 @@ export type APIMeta = {
   llm_is_available: boolean
   plotlypy_is_available: boolean
   allow_unsafe: boolean
+  trial_editing_is_available?: boolean
   jupyterlab_extension_context?: {
     base_url: string
   }
@@ -85,6 +86,46 @@ export type StudyStats = {
   state_counts: Partial<Record<Optuna.TrialState, number>>
   last_activity: string | null
   best_value: number | null
+}
+
+// JSON value of a categorical choice (Optuna allows None, bool, int, float and str).
+export type CategoricalChoiceValue = string | number | boolean | null
+
+// Fields left undefined are not changed. Applied in this order on the server:
+// params, user_attrs, delete_user_attrs, then state/values.
+export type TrialPatch = {
+  params?: { [name: string]: CategoricalChoiceValue }
+  user_attrs?: { [key: string]: string | number }
+  delete_user_attrs?: string[]
+  state?: Optuna.TrialState
+  values?: number[]
+}
+
+export type MigrateCategoricalRequest = {
+  param_name: string
+  new_choices: CategoricalChoiceValue[]
+  mapping?: [CategoricalChoiceValue, CategoricalChoiceValue][]
+  on_missing?: "error" | "drop_param" | "fail_trial"
+  dry_run?: boolean
+}
+
+export type MigrateCategoricalReport = {
+  param_name: string
+  new_choices: CategoricalChoiceValue[]
+  dry_run: boolean
+  remapped: number[]
+  unchanged: number[]
+  missing: [number, CategoricalChoiceValue][]
+  dropped: number[]
+  failed: number[]
+  fixed_params_updated: number[]
+}
+
+export type TrialHistoryEntry = {
+  ts: string
+  op: string
+  before: unknown
+  after: unknown
 }
 
 export type StudyStatsResponse = {
@@ -249,6 +290,28 @@ export abstract class APIClient {
   getStudyStats(): Promise<StudyStats[]> {
     return Promise.resolve([])
   }
+
+  // Optional: trial editing is only supported by the optuna-dashboard server.
+  /* eslint-disable @typescript-eslint/no-unused-vars */
+  resetTrial(
+    _trialId: number,
+    _options: { keep_params: boolean; keep_intermediate: boolean }
+  ): Promise<void> {
+    return Promise.reject(new Error("Trial editing is not supported."))
+  }
+  patchTrial(_trialId: number, _patch: TrialPatch): Promise<void> {
+    return Promise.reject(new Error("Trial editing is not supported."))
+  }
+  migrateCategorical(
+    _studyId: number,
+    _request: MigrateCategoricalRequest
+  ): Promise<MigrateCategoricalReport> {
+    return Promise.reject(new Error("Trial editing is not supported."))
+  }
+  getTrialHistory(_trialId: number): Promise<TrialHistoryEntry[]> {
+    return Promise.reject(new Error("Trial editing is not supported."))
+  }
+  /* eslint-enable @typescript-eslint/no-unused-vars */
 
   abstract getMetaInfo(): Promise<APIMeta>
   abstract getStudyDetail(

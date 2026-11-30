@@ -57,3 +57,8 @@ export const useAllowUnsafe = (): boolean => {
   const { data } = useAPIMeta()
   return data?.allow_unsafe ?? false
 }
+
+export const useTrialEditingIsAvailable = (): boolean => {
+  const { data } = useAPIMeta()
+  return data?.trial_editing_is_available ?? false
+}

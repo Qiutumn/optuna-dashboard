@@ -246,6 +246,18 @@ export const actionCreator = () => {
       })
   }
 
+  // Re-fetches every trial of the study. Needed after editing finished trials, since the
+  // regular polling only fetches trials after the locally known finished ones.
+  const reloadStudyDetail = (studyId: number): Promise<void> => {
+    return apiClient.getStudyDetail(studyId, 0).then((study) => {
+      const latest = store.get(studyDetailsState)[studyId] ?? null
+      const merged = mergeStudyDetail(latest, study, 0)
+      if (merged !== latest) {
+        setStudyDetailState(studyId, merged)
+      }
+    })
+  }
+
   const createNewStudy = (
     studyName: string,
     directions: Optuna.StudyDirection[]
@@ -688,6 +700,7 @@ export const actionCreator = () => {
   return {
     updateStudyDetail,
     updateStudySummaries,
+    reloadStudyDetail,
     createNewStudy,
     deleteStudy,
     renameStudy,

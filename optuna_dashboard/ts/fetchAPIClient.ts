@@ -6,6 +6,8 @@ import {
   FetchAPIClientError,
   GeneratePlotlyGraphQueryRequest,
   GeneratePlotlyGraphQueryResponse,
+  MigrateCategoricalReport,
+  MigrateCategoricalRequest,
   ParamImportancesResponse,
   PlotResponse,
   PlotType,
@@ -18,6 +20,8 @@ import {
   StudySummariesResponse,
   TrialFilterQueryRequest,
   TrialFilterQueryResponse,
+  TrialHistoryEntry,
+  TrialPatch,
   UploadArtifactAPIResponse,
 } from "./apiClient"
 import {
@@ -293,6 +297,50 @@ export class FetchAPIClient extends APIClient {
       body: JSON.stringify({ state, values }),
     })
     await this.handleResponse<void>(res)
+  }
+
+  resetTrial = async (
+    trialId: number,
+    options: { keep_params: boolean; keep_intermediate: boolean }
+  ): Promise<void> => {
+    const res = await fetch(`${this.baseURL}/api/trials/${trialId}/reset`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(options),
+    })
+    await this.handleResponse<void>(res)
+  }
+
+  patchTrial = async (trialId: number, patch: TrialPatch): Promise<void> => {
+    const res = await fetch(`${this.baseURL}/api/trials/${trialId}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(patch),
+    })
+    await this.handleResponse<void>(res)
+  }
+
+  migrateCategorical = async (
+    studyId: number,
+    request: MigrateCategoricalRequest
+  ): Promise<MigrateCategoricalReport> => {
+    const res = await fetch(
+      `${this.baseURL}/api/studies/${studyId}/migrate-categorical`,
+      {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+      }
+    )
+    return this.handleResponse<MigrateCategoricalReport>(res)
+  }
+
+  getTrialHistory = async (trialId: number): Promise<TrialHistoryEntry[]> => {
+    const res = await fetch(`${this.baseURL}/api/trials/${trialId}/history`)
+    const data = await this.handleResponse<{ history: TrialHistoryEntry[] }>(
+      res
+    )
+    return data.history
   }
 
   saveTrialUserAttrs = async (

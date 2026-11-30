@@ -43,6 +43,7 @@ import { useQuery } from "../urlQuery"
 import { ArtifactCards } from "./Artifact/ArtifactCards"
 import { TrialNote } from "./Note"
 import { formatValue, useTrialStateColors } from "./StudySummaryStrip"
+import { TrialAdminMenu } from "./TrialAdmin"
 import { TrialFormWidgets } from "./TrialFormWidgets"
 
 const states: Optuna.TrialState[] = [
@@ -147,7 +148,12 @@ export const TrialListDetail: FC<{
     [startMs, completeMs, durationTimeUnit]
   )
 
-  const params = trial.state === "Waiting" ? trial.fixed_params : trial.params
+  // A Waiting trial normally only has the params given to `enqueue_trial`, but a trial
+  // reset to Waiting keeps its stored params.
+  const params =
+    trial.state === "Waiting" && trial.params.length === 0
+      ? trial.fixed_params
+      : trial.params
   const info: [string, string | ReactNode, string | null | ReactNode][] = [
     [
       "value",
@@ -326,6 +332,11 @@ export const TrialListDetail: FC<{
             Fail Trial
           </Button>
         ) : null}
+        <TrialAdminMenu
+          trial={trial}
+          directions={directions}
+          metricNames={metricNames}
+        />
       </Box>
       <Typography
         variant="h6"

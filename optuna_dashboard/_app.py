@@ -54,6 +54,8 @@ from ._storage import get_study_stats
 from ._storage import get_study_summaries_lightweight
 from ._storage import get_trials
 from ._storage_url import get_storage
+from ._trial_admin import is_trial_editing_available
+from ._trial_admin import register_trial_admin_route
 from .artifact._backend import delete_all_artifacts
 from .artifact._backend import register_artifact_route
 from .artifact._backend_to_store import to_artifact_store
@@ -97,6 +99,7 @@ def create_app(
     debug: bool = False,
     jupyterlab_extension_context: JupyterLabExtensionContext | None = None,
     allow_unsafe: bool = False,
+    allow_trial_editing: bool = False,
 ) -> Bottle:
     app = Bottle()
     app._inmemory_cache = InMemoryCache()
@@ -145,6 +148,7 @@ def create_app(
             "llm_is_available": llm_provider is not None,
             "plotlypy_is_available": importlib.util.find_spec("plotly") is not None,
             "allow_unsafe": allow_unsafe,
+            "trial_editing_is_available": is_trial_editing_available(allow_trial_editing),
         }
         if jupyterlab_extension_context is not None:
             meta["jupyterlab_extension_context"] = {
@@ -691,6 +695,7 @@ def create_app(
     register_rdb_migration_route(app, storage)
     register_artifact_route(app, storage, artifact_store)
     register_llm_route(app, llm_provider)
+    register_trial_admin_route(app, storage, app._inmemory_cache, allow_trial_editing)
     return app
 
 
@@ -702,6 +707,7 @@ def run_server(
     *,
     artifact_backend: ArtifactBackend | None = None,
     llm_provider: LLMProvider | None = None,
+    allow_trial_editing: bool = False,
 ) -> None:
     """Start running optuna-dashboard and blocks until the server terminates.
 
@@ -715,6 +721,8 @@ def run_server(
         host: The hostname or IP address to bind to.
         artifact_store: Optuna's Artifact store (optional).
         llm_provider: LLM providers defined under the ``optuna_dashboard.llm`` package (optional).
+        allow_trial_editing: Enable the endpoints that edit finished trials in place
+            (requires the ``optuna-trial-admin`` package). Disabled by default.
     """
     # TODO(c-bata): Remove artifact_backend keyword argument in the future release.
     store: ArtifactStore | None = None
@@ -731,6 +739,7 @@ def run_server(
         get_storage(storage),
         artifact_store=store,
         llm_provider=llm_provider,
+        allow_trial_editing=allow_trial_editing,
     )
     run(app, host=host, port=port)
 
@@ -742,6 +751,7 @@ def wsgi(
     artifact_backend: ArtifactBackend | None = None,
     llm_provider: LLMProvider | None = None,
     jupyterlab_extension_context: JupyterLabExtensionContext | None = None,
+    allow_trial_editing: bool = False,
 ) -> WSGIApplication:
     """This function exposes WSGI interface for people who want to run on the
     production-class WSGI servers like Gunicorn or uWSGI.
@@ -750,6 +760,8 @@ def wsgi(
         storage: Optuna storage.
         artifact_store: Optuna's Artifact store (optional).
         llm_provider: LLM providers defined under the ``optuna_dashboard.llm`` package (optional).
+        allow_trial_editing: Enable the endpoints that edit finished trials in place
+            (requires the ``optuna-trial-admin`` package). Disabled by default.
 
     Returns:
         WSGI application object.
@@ -770,4 +782,5 @@ def wsgi(
         artifact_store=store,
         llm_provider=llm_provider,
         jupyterlab_extension_context=jupyterlab_extension_context,
+        allow_trial_editing=allow_trial_editing,
     )

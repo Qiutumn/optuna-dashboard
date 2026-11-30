@@ -53,6 +53,7 @@ class DashboardConfig:
     artifact_dir: str | None = None
     quiet: bool = False
     allow_unsafe: bool = False
+    allow_trial_editing: bool = False
 
     @classmethod
     def build_from_sources(

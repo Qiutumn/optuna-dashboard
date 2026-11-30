@@ -131,6 +131,12 @@ def main() -> None:
         help="Allow unsafe features such as 'rehypejs/rehype-raw'",
         action="store_true",
     )
+    parser.add_argument(
+        "--allow-trial-editing",
+        help="Allow editing finished trials in place (requires optuna-trial-admin)",
+        action="store_true",
+        default=None,
+    )
     args = parser.parse_args()
 
     # Load and merge configuration
@@ -159,6 +165,7 @@ def main() -> None:
         llm_provider=llm_provider,
         debug=DEBUG,
         allow_unsafe=config.allow_unsafe,
+        allow_trial_editing=config.allow_trial_editing,
     )
 
     if DEBUG and isinstance(storage, RDBStorage):
