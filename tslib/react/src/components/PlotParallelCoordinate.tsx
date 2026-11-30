@@ -147,10 +147,7 @@ export const PlotParallelCoordinate: FC<{
           flexDirection: "column",
         }}
       >
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           Parallel Coordinate
         </Typography>
         {renderCheckBoxes()}

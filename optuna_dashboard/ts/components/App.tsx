@@ -1,18 +1,11 @@
-import {
-  Box,
-  CssBaseline,
-  ThemeProvider,
-  createTheme,
-  useMediaQuery,
-} from "@mui/material"
-import blue from "@mui/material/colors/blue"
-import pink from "@mui/material/colors/pink"
+import { Box, CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material"
 import { SnackbarProvider } from "notistack"
 import { FC, useEffect, useMemo, useState } from "react"
 import { BrowserRouter as Router, Route, Routes } from "react-router-dom"
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useConstants } from "../constantsProvider"
+import { createAppTheme } from "../theme"
 import { CompareStudies } from "./CompareStudies"
 import { StudyDetail } from "./StudyDetail"
 import { StudyList } from "./StudyList"
@@ -38,24 +31,10 @@ export const App: FC = () => {
   useEffect(() => {
     optunaDashboardSetColorMode(prefersDarkMode ? "dark" : "light")
   }, [prefersDarkMode])
-  const theme = useMemo(() => {
-    if (color_mode !== undefined) {
-      return createTheme({
-        palette: {
-          mode: color_mode,
-          primary: blue,
-          secondary: pink,
-        },
-      })
-    }
-    return createTheme({
-      palette: {
-        mode: optunaDashboardColorMode,
-        primary: blue,
-        secondary: pink,
-      },
-    })
-  }, [optunaDashboardColorMode, color_mode])
+  const theme = useMemo(
+    () => createAppTheme(color_mode ?? optunaDashboardColorMode),
+    [optunaDashboardColorMode, color_mode]
+  )
   const toggleColorMode = () => {
     optunaDashboardSetColorMode(
       optunaDashboardColorMode === "dark" ? "light" : "dark"
@@ -69,8 +48,7 @@ export const App: FC = () => {
         <Box
           component="div"
           sx={{
-            backgroundColor:
-              theme.palette.mode === "dark" ? "#121212" : "#ffffff",
+            backgroundColor: theme.palette.background.default,
             width: "100%",
             minHeight: "100vh",
           }}

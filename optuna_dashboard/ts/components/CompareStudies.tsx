@@ -5,7 +5,7 @@ import {
   Card,
   CardContent,
   FormControl,
-  IconButton,
+  Link as MuiLink,
   Switch,
   Typography,
   useTheme,
@@ -80,7 +80,6 @@ export const CompareStudies: FC<{
   const { url_prefix } = useConstants()
 
   const { enqueueSnackbar } = useSnackbar()
-  const theme = useTheme()
   const query = useQuery()
   const navigate = useNavigate()
 
@@ -100,21 +99,22 @@ export const CompareStudies: FC<{
 
   const toolbar = (
     <>
-      <IconButton
+      <MuiLink
         component={Link}
         to={url_prefix + "/"}
-        sx={{ marginRight: theme.spacing(1) }}
-        color="inherit"
-        title="Return to the top page"
+        color="text.secondary"
+        underline="hover"
+        title="Return to the study list"
+        sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
       >
-        <HomeIcon />
-      </IconButton>
-      <ChevronRightIcon sx={{ marginRight: theme.spacing(1) }} />
-      <Typography
-        noWrap
-        component="div"
-        sx={{ fontWeight: theme.typography.fontWeightBold }}
-      >
+        <HomeIcon fontSize="small" />
+        <Typography component="span">Studies</Typography>
+      </MuiLink>
+      <ChevronRightIcon
+        fontSize="small"
+        sx={{ mx: 0.5, color: "text.disabled" }}
+      />
+      <Typography noWrap component="div" sx={{ fontWeight: 600 }}>
         {title}
       </Typography>
     </>
@@ -132,13 +132,13 @@ export const CompareStudies: FC<{
             sx={{
               minWidth: studyListWidth,
               overflow: "auto",
-              height: `calc(100vh - ${theme.spacing(8)})`,
+              height: "calc(100vh - 52px)",
             }}
           >
             <List>
               <ListSubheader sx={{ display: "flex", flexDirection: "row" }}>
-                <Typography sx={{ p: theme.spacing(1, 0) }}>
-                  Compare studies with Shift+Click
+                <Typography variant="caption" sx={{ py: 1 }}>
+                  Shift+Click to compare multiple studies
                 </Typography>
                 <Box component="div" sx={{ flexGrow: 1 }} />
               </ListSubheader>
@@ -204,41 +204,24 @@ export const CompareStudies: FC<{
                       }
                       sx={{
                         display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 1,
+                        mx: 1,
+                        py: 0.5,
                       }}
                     >
                       <ListItemText
                         primary={`${study.study_id}. ${study.study_name}`}
+                        primaryTypographyProps={{ noWrap: true }}
                       />
-                      <Box
-                        component="div"
-                        sx={{
-                          display: "flex",
-                          flexDirection: "row",
-                          width: "100%",
-                        }}
-                      >
-                        <Chip
-                          color="primary"
-                          label={
-                            study.directions.length === 1
-                              ? `${study.directions.length} objective`
-                              : `${study.directions.length} objectives`
-                          }
-                          size="small"
-                          variant="outlined"
-                        />
-                        <span style={{ margin: theme.spacing(0.5) }} />
-                        <Chip
-                          color="secondary"
-                          label={study.directions
-                            .map((d) => (d === "maximize" ? "max" : "min"))
-                            .join(", ")}
-                          size="small"
-                          variant="outlined"
-                        />
-                      </Box>
+                      <Chip
+                        label={study.directions
+                          .map((d) => (d === "maximize" ? "max" : "min"))
+                          .join(", ")}
+                        variant="outlined"
+                        sx={{ height: 20, fontSize: "0.7rem" }}
+                      />
                     </ListItemButton>
                   </ListItem>
                 )
@@ -251,7 +234,7 @@ export const CompareStudies: FC<{
             sx={{
               flexGrow: 1,
               overflow: "auto",
-              height: `calc(100vh - ${theme.spacing(8)})`,
+              height: "calc(100vh - 52px)",
             }}
           >
             <Box
@@ -294,7 +277,13 @@ const StudiesGraph: FC<{ studies: StudySummary[] }> = ({ studies }) => {
   return (
     <Box
       component="div"
-      sx={{ display: "flex", width: "100%", flexDirection: "column" }}
+      sx={{
+        display: "flex",
+        width: "100%",
+        flexDirection: "column",
+        gap: 2,
+        p: { xs: 1.5, md: 2 },
+      }}
     >
       <FormControl
         component="fieldset"
@@ -302,7 +291,7 @@ const StudiesGraph: FC<{ studies: StudySummary[] }> = ({ studies }) => {
           display: "flex",
           flexDirection: "row",
           justifyContent: "flex-end",
-          padding: theme.spacing(2),
+          mb: -1,
         }}
       >
         <FormControlLabel
@@ -329,11 +318,7 @@ const StudiesGraph: FC<{ studies: StudySummary[] }> = ({ studies }) => {
       {showStudyDetails !== null &&
       showStudyDetails.length > 0 &&
       showStudyDetails.every((s) => s) ? (
-        <Card
-          sx={{
-            margin: theme.spacing(2),
-          }}
-        >
+        <Card>
           <CardContent>
             <GraphHistory
               studies={showStudyDetails}
@@ -343,12 +328,12 @@ const StudiesGraph: FC<{ studies: StudySummary[] }> = ({ studies }) => {
           </CardContent>
         </Card>
       ) : null}
-      <Grid container spacing={2} sx={{ padding: theme.spacing(0, 2) }}>
+      <Grid container spacing={2}>
         {showStudyDetails !== null &&
         showStudyDetails.length > 0 &&
         showStudyDetails.every((s) => s)
           ? showStudyDetails[0].directions.map((d, i) => (
-              <Grid item xs={6} key={i}>
+              <Grid item xs={12} md={6} key={i}>
                 <Card>
                   <CardContent>
                     <PlotEdf

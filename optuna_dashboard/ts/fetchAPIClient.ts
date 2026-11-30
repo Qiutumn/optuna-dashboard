@@ -13,6 +13,8 @@ import {
   ReGeneratePlotlyGraphQueryResponse,
   RenameStudyResponse,
   StudyDetailResponse,
+  StudyStats,
+  StudyStatsResponse,
   StudySummariesResponse,
   TrialFilterQueryRequest,
   TrialFilterQueryResponse,
@@ -44,7 +46,21 @@ export class FetchAPIClient extends APIClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<T> {
-    const data = await response.json()
+    // Responses like "204 No Content" have an empty body, which `response.json()` cannot
+    // parse. Treat an empty body as `undefined` instead of failing the request.
+    const text = await response.text()
+    let data
+    try {
+      data = text === "" ? undefined : JSON.parse(text)
+    } catch (e) {
+      if (response.ok) {
+        throw e
+      }
+      data = undefined
+    }
+    if (!response.ok && (data === undefined || data === null)) {
+      data = {}
+    }
 
     if (!response.ok) {
       const reason =
@@ -103,6 +119,12 @@ export class FetchAPIClient extends APIClient {
       artifacts: data.artifacts,
       skipped_trial_numbers: data.skipped_trial_numbers ?? [],
     }
+  }
+
+  getStudyStats = async (): Promise<StudyStats[]> => {
+    const res = await fetch(`${this.baseURL}/api/studies/stats`)
+    const data = await this.handleResponse<StudyStatsResponse>(res)
+    return data.study_stats
   }
 
   getStudySummaries = async (): Promise<StudySummary[]> => {

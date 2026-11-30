@@ -231,12 +231,7 @@ export const GraphByLLM: FC<{
   }
 
   return (
-    <Stack
-      spacing={2}
-      sx={{
-        margin: theme.spacing(2),
-      }}
-    >
+    <Stack spacing={2}>
       {render()}
       {graphs.map((graph) => (
         <GraphByLLMItem

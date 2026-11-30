@@ -29,10 +29,7 @@ export const PlotImportance: FC<{
 
   return (
     <>
-      <Typography
-        variant="h6"
-        sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-      >
+      <Typography variant="h6" sx={{ mb: 1 }}>
         Hyperparameter Importance
       </Typography>
       <Box id={plotDomId} sx={{ height: graphHeight }} />

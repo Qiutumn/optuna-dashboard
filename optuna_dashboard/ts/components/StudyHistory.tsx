@@ -1,12 +1,4 @@
-import {
-  Box,
-  Card,
-  CardContent,
-  FormControl,
-  Switch,
-  Typography,
-  useTheme,
-} from "@mui/material"
+import { Card, CardContent, Stack, Switch, Typography } from "@mui/material"
 import FormControlLabel from "@mui/material/FormControlLabel"
 import Grid from "@mui/material/Grid"
 import { DataGrid } from "@optuna/react"
@@ -25,13 +17,14 @@ import { GraphHyperparameterImportance } from "./GraphHyperparameterImportances"
 import { GraphIntermediateValues } from "./GraphIntermediateValues"
 import { GraphParetoFront } from "./GraphParetoFront"
 import { GraphTimeline } from "./GraphTimeline"
+import { PageContainer } from "./Layout"
+import { StudySummaryStrip } from "./StudySummaryStrip"
 import { UserDefinedPlot } from "./UserDefinedPlot"
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table"
 import { useArtifactIsAvailable } from "../hooks/useAPIMeta"
 
 export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
-  const theme = useTheme()
   const directions = useStudyDirections(studyId)
   const studySummary = useStudySummaryValue(studyId)
   const studyDetail = useStudyDetailValue(studyId)
@@ -63,19 +56,16 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
     }),
   ]
   const trials: Trial[] = studyDetail?.trials || []
+  const half = { xs: 12, lg: 6 } as const
   return (
-    <Box
-      component="div"
-      sx={{ display: "flex", width: "100%", flexDirection: "column" }}
-    >
-      <FormControl
-        component="fieldset"
-        sx={{
-          display: "flex",
-          flexDirection: "row",
-          justifyContent: "flex-end",
-          padding: theme.spacing(2),
-        }}
+    <PageContainer>
+      <StudySummaryStrip studyDetail={studyDetail} />
+      <Stack
+        direction="row"
+        spacing={2}
+        alignItems="center"
+        justifyContent="flex-end"
+        sx={{ mb: -1 }}
       >
         <FormControlLabel
           control={
@@ -85,7 +75,7 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
               value="enable"
             />
           }
-          label="Log y scale"
+          label={<Typography variant="body2">Log y scale</Typography>}
         />
         <FormControlLabel
           control={
@@ -100,21 +90,17 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
               value="enable"
             />
           }
-          label="Include PRUNED trials"
+          label={<Typography variant="body2">Include PRUNED trials</Typography>}
         />
-      </FormControl>
+      </Stack>
       {directions !== null && directions.length > 1 ? (
-        <Card sx={{ margin: theme.spacing(2) }}>
+        <Card>
           <CardContent>
             <GraphParetoFront study={studyDetail} />
           </CardContent>
         </Card>
       ) : null}
-      <Card
-        sx={{
-          margin: theme.spacing(2),
-        }}
-      >
+      <Card>
         <CardContent>
           <GraphHistory
             studies={studyDetail !== null ? [studyDetail] : []}
@@ -123,55 +109,21 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
           />
         </CardContent>
       </Card>
-      <Grid container spacing={2} sx={{ padding: theme.spacing(0, 2) }}>
-        <Grid item xs={6}>
+      <Grid container spacing={2}>
+        <Grid item {...half}>
           <GraphHyperparameterImportance
             studyId={studyId}
             study={studyDetail}
-            graphHeight="450px"
+            graphHeight="420px"
           />
         </Grid>
-        <Grid item xs={6}>
+        <Grid item {...half}>
           <GraphTimeline study={studyDetail} />
-        </Grid>
-        {studyDetail !== null &&
-          studyDetail.plotly_graph_objects.map((go) => (
-            <Grid xs={6} key={go.id}>
-              <Card>
-                <CardContent>
-                  <UserDefinedPlot graphObject={go} />
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        <Grid item xs={6}>
-          <BestTrialsCard studyDetail={studyDetail} />
-        </Grid>
-        <Grid item xs={6}>
-          <Card>
-            <CardContent
-              sx={{
-                display: "flex",
-                flexDirection: "column",
-              }}
-            >
-              <Typography
-                variant="h6"
-                sx={{
-                  margin: "1em 0",
-                  fontWeight: theme.typography.fontWeightBold,
-                }}
-              >
-                Study User Attributes
-              </Typography>
-              <DataGrid data={userAttrs} columns={columns} />
-            </CardContent>
-          </Card>
         </Grid>
         {studyDetail !== null &&
         studyDetail.directions.length === 1 &&
         studyDetail.has_intermediate_values ? (
-          <Grid item xs={6}>
+          <Grid item {...half}>
             <GraphIntermediateValues
               trials={trials}
               includePruned={includePruned}
@@ -179,25 +131,34 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
             />
           </Grid>
         ) : null}
-      </Grid>
-
-      {artifactEnabled && studyDetail !== null && (
-        <Grid container spacing={2} sx={{ padding: theme.spacing(2) }}>
-          <Grid item xs={6}>
+        {studyDetail !== null &&
+          studyDetail.plotly_graph_objects.map((go) => (
+            <Grid item {...half} key={go.id}>
+              <Card>
+                <CardContent>
+                  <UserDefinedPlot graphObject={go} />
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        <Grid item {...half}>
+          <BestTrialsCard studyDetail={studyDetail} />
+        </Grid>
+        <Grid item {...half}>
+          <Card sx={{ height: "100%" }}>
+            <CardContent sx={{ display: "flex", flexDirection: "column" }}>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                Study User Attributes
+              </Typography>
+              <DataGrid data={userAttrs} columns={columns} />
+            </CardContent>
+          </Card>
+        </Grid>
+        {artifactEnabled && studyDetail !== null && (
+          <Grid item xs={12}>
             <Card>
-              <CardContent
-                sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
-                <Typography
-                  variant="h6"
-                  sx={{
-                    margin: "1em 0",
-                    fontWeight: theme.typography.fontWeightBold,
-                  }}
-                >
+              <CardContent sx={{ display: "flex", flexDirection: "column" }}>
+                <Typography variant="h6" sx={{ mb: 1 }}>
                   Study Artifacts
                 </Typography>
                 <ArtifactCards
@@ -206,8 +167,8 @@ export const StudyHistory: FC<{ studyId: number }> = ({ studyId }) => {
               </CardContent>
             </Card>
           </Grid>
-        </Grid>
-      )}
-    </Box>
+        )}
+      </Grid>
+    </PageContainer>
   )
 }

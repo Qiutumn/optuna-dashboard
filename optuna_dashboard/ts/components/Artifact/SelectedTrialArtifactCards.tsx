@@ -67,7 +67,7 @@ export const SelectedTrialArtifactCards: FC<{
         sx={{ width: "100%" }}
       >
         <Typography
-          variant="h5"
+          variant="h6"
           sx={{ fontWeight: theme.typography.fontWeightBold }}
         >
           Artifacts

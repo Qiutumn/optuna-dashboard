@@ -79,6 +79,18 @@ export interface StudyDetailResponse {
   skipped_trial_numbers?: number[]
 }
 
+export type StudyStats = {
+  study_id: number
+  n_trials: number
+  state_counts: Partial<Record<Optuna.TrialState, number>>
+  last_activity: string | null
+  best_value: number | null
+}
+
+export type StudyStatsResponse = {
+  study_stats: StudyStats[]
+}
+
 export interface StudySummariesResponse {
   study_summaries: {
     study_id: number
@@ -231,6 +243,11 @@ export abstract class APIClient {
       preferences: response.history.preferences,
       is_removed: response.is_removed,
     }
+  }
+
+  // Optional: clients which do not support it return an empty list.
+  getStudyStats(): Promise<StudyStats[]> {
+    return Promise.resolve([])
   }
 
   abstract getMetaInfo(): Promise<APIMeta>

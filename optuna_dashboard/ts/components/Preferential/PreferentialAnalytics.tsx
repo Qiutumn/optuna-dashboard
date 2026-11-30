@@ -1,11 +1,4 @@
-import {
-  Box,
-  Card,
-  CardContent,
-  Paper,
-  Typography,
-  useTheme,
-} from "@mui/material"
+import { Box, Card, CardContent, Typography } from "@mui/material"
 import Grid from "@mui/material/Grid"
 import { DataGrid } from "@optuna/react"
 import * as Optuna from "@optuna/types"
@@ -17,7 +10,6 @@ import { Contour } from "../GraphContour"
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table"
 
 export const PreferentialAnalytics: FC<{ studyId: number }> = ({ studyId }) => {
-  const theme = useTheme()
   const studySummary = useStudySummaryValue(studyId)
   const studyDetail = useStudyDetailValue(studyId)
 
@@ -39,19 +31,26 @@ export const PreferentialAnalytics: FC<{ studyId: number }> = ({ studyId }) => {
   return (
     <Box
       component="div"
-      sx={{ display: "flex", width: "100%", flexDirection: "column" }}
+      sx={{
+        display: "flex",
+        width: "100%",
+        flexDirection: "column",
+        p: { xs: 1.5, md: 2 },
+      }}
     >
-      <Grid container spacing={2} sx={{ padding: theme.spacing(0, 2) }}>
-        <Grid item xs={14}>
-          <Paper elevation={2} sx={{ padding: theme.spacing(2) }}>
-            <Contour study={studyDetail} />
-          </Paper>
+      <Grid container spacing={2}>
+        <Grid item xs={12}>
+          <Card>
+            <CardContent>
+              <Contour study={studyDetail} />
+            </CardContent>
+          </Card>
         </Grid>
-        <Grid item xs={6} spacing={2}>
+        <Grid item xs={12} lg={6}>
           <BestTrialsCard studyDetail={studyDetail} />
         </Grid>
-        <Grid item xs={6}>
-          <Card>
+        <Grid item xs={12} lg={6}>
+          <Card sx={{ height: "100%" }}>
             <CardContent
               sx={{
                 display: "flex",
@@ -61,8 +60,7 @@ export const PreferentialAnalytics: FC<{ studyId: number }> = ({ studyId }) => {
               <Typography
                 variant="h6"
                 sx={{
-                  margin: "1em 0",
-                  fontWeight: theme.typography.fontWeightBold,
+                  mb: 1,
                 }}
               >
                 Study User Attributes

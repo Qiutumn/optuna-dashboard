@@ -49,7 +49,7 @@ export const Settings = ({ handleClose }: SettingsProps) => {
         }}
       >
         <Typography
-          variant="h4"
+          variant="h5"
           sx={{ fontWeight: theme.typography.fontWeightBold }}
         >
           Settings
@@ -57,14 +57,14 @@ export const Settings = ({ handleClose }: SettingsProps) => {
 
         <Stack spacing={2}>
           <Typography
-            variant="h5"
+            variant="h6"
             sx={{ fontWeight: theme.typography.fontWeightBold }}
           >
             Plotly Color Scales
           </Typography>
           {theme.palette.mode === "dark" ? (
             <>
-              <Typography variant="h6">Dark Mode</Typography>
+              <Typography variant="subtitle2">Dark Mode</Typography>
               <Typography color="textSecondary">
                 Only the "Default" color scale is supported in dark mode
               </Typography>
@@ -87,7 +87,7 @@ export const Settings = ({ handleClose }: SettingsProps) => {
             </>
           ) : (
             <>
-              <Typography variant="h6">Light Mode</Typography>
+              <Typography variant="subtitle2">Light Mode</Typography>
               <Select
                 value={plotlyColorTheme.light}
                 onChange={handleLightModeColorChange}
@@ -114,7 +114,7 @@ export const Settings = ({ handleClose }: SettingsProps) => {
 
         <Stack>
           <Typography
-            variant="h5"
+            variant="h6"
             sx={{ fontWeight: theme.typography.fontWeightBold }}
           >
             Use Plotly Python library

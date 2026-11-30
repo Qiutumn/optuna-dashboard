@@ -184,10 +184,7 @@ export const PlotHistory: FC<{
         direction="column"
         sx={{ paddingRight: theme.spacing(2) }}
       >
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           History
         </Typography>
         {studies[0] !== null && targets.length >= 2 ? (

@@ -83,12 +83,12 @@ const CandidateTrial: FC<{
       sx={{
         width: trialWidth,
         minHeight: trialHeight,
-        margin: theme.spacing(2),
+        margin: theme.spacing(1),
         padding: 0,
       }}
     >
       <CardActions>
-        <Typography variant="h5">Trial {trial.number}</Typography>
+        <Typography variant="h6">Trial {trial.number}</Typography>
         <IconButton
           sx={{
             marginLeft: "auto",
@@ -269,6 +269,8 @@ const ChoiceTrials: FC<{
 export const PreferentialHistory: FC<{ studyDetail: StudyDetail | null }> = ({
   studyDetail,
 }) => {
+  // Hooks must be called before any early return.
+  const theme = useTheme()
   if (
     studyDetail === null ||
     !studyDetail.is_preferential ||
@@ -276,19 +278,13 @@ export const PreferentialHistory: FC<{ studyDetail: StudyDetail | null }> = ({
   ) {
     return null
   }
-  const theme = useTheme()
   const preference_histories = [...studyDetail.preference_history]
 
   if (preference_histories.length === 0) {
     return (
-      <Typography
-        variant="h5"
-        sx={{
-          margin: theme.spacing(4),
-          fontWeight: theme.typography.fontWeightBold,
-        }}
-      >
-        No feedback history
+      <Typography color="text.secondary" sx={{ m: 3 }}>
+        No feedback history yet. Choices you make on the Feedback Preference
+        page will appear here.
       </Typography>
     )
   }

@@ -27,10 +27,7 @@ export const PlotTimeline: FC<{
   return (
     <Card>
       <CardContent>
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           Timeline
         </Typography>
         <div id={plotDomId} />

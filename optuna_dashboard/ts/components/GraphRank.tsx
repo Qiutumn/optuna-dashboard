@@ -140,10 +140,7 @@ const GraphRankFrontend: FC<{
         direction="column"
         sx={{ paddingRight: theme.spacing(2) }}
       >
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           Rank
         </Typography>
         {study !== null && study.directions.length !== 1 ? (

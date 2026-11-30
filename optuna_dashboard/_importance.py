@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections import OrderedDict
+from collections.abc import Callable
+from collections.abc import Container
+import copy
 import logging
 import threading
-import warnings
-from collections.abc import Callable
 from typing import TYPE_CHECKING
+import warnings
 
 from optuna.importance import get_param_importances
 from optuna.importance import PedAnovaImportanceEvaluator
@@ -34,7 +37,8 @@ if TYPE_CHECKING:
 
 param_importance_cache_lock = threading.Lock()
 # { "{study_id}:{objective_id}" : (n_completed_trials, importance) }
-param_importance_cache: dict[str, tuple[int, list[ImportanceType]]] = {}
+param_importance_cache: OrderedDict[str, tuple[int, list[ImportanceType]]] = OrderedDict()
+MAX_PARAM_IMPORTANCE_CACHE_SIZE = 64
 
 
 class StudyWrapper(Study):
@@ -48,6 +52,17 @@ class StudyWrapper(Study):
     @property
     def trials(self) -> list[FrozenTrial]:
         return self._cached_trials
+
+    def get_trials(
+        self,
+        deepcopy: bool = True,
+        states: Container[TrialState] | None = None,
+    ) -> list[FrozenTrial]:
+        # Serve trials from the dashboard's in-memory cache instead of hitting the storage.
+        trials = self._cached_trials
+        if states is not None:
+            trials = [t for t in trials if t.state in states]
+        return copy.deepcopy(trials) if deepcopy else list(trials)
 
 
 def get_param_importance_from_trials_cache(
@@ -95,6 +110,9 @@ def get_param_importance_from_trials_cache(
             }
         converted = convert_to_importance_type(importance, trials)
         param_importance_cache[cache_key] = (n_completed_trials, converted)
+        param_importance_cache.move_to_end(cache_key)
+        while len(param_importance_cache) > MAX_PARAM_IMPORTANCE_CACHE_SIZE:
+            param_importance_cache.popitem(last=False)
     return converted
 
 

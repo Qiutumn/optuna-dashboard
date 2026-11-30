@@ -8,6 +8,7 @@ import {
   CardActionArea,
   CardContent,
   IconButton,
+  Tooltip,
   Typography,
   useTheme,
 } from "@mui/material"
@@ -57,27 +58,23 @@ export const ArtifactCards: FC<{
   const [openTableArtifactModal, renderTableArtifactModal] =
     useTableArtifactModal()
 
-  const width = "200px"
-  const height = "150px"
+  const height = "140px"
   const sortedArtifacts = [
     ...(studyOrTrial.type === "study"
       ? studyOrTrial.study.artifacts
       : studyOrTrial.trial.artifacts),
-  ].sort((a, b) => {
-    if (a.filename < b.filename) {
-      return -1
-    } else if (a.filename > b.filename) {
-      return 1
-    } else {
-      return 0
-    }
-  })
+  ].sort((a, b) => a.filename.localeCompare(b.filename))
 
   return (
     <>
       <Box
         component="div"
-        sx={{ display: "flex", flexWrap: "wrap", p: theme.spacing(1, 0) }}
+        sx={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(176px, 1fr))",
+          gap: 1.5,
+          py: 1,
+        }}
       >
         {sortedArtifacts.map((artifact) => {
           const urlPath = getTrialArtifactUrlPath(
@@ -92,106 +89,126 @@ export const ArtifactCards: FC<{
             <Card
               key={artifact.artifact_id}
               sx={{
-                marginBottom: theme.spacing(2),
-                width: width,
-                minHeight: `calc(${height} + ${theme.spacing(6)})`,
-                margin: theme.spacing(0, 1, 1, 0),
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "stretch",
-                border:
-                  studyOrTrial.type === "study"
-                    ? `1px solid ${theme.palette.divider}`
-                    : undefined,
+                overflow: "hidden",
+                transition: "border-color 120ms",
+                "&:hover": { borderColor: theme.palette.primary.main },
+                "& .artifact-actions": { opacity: 0.55 },
+                "&:hover .artifact-actions": { opacity: 1 },
               }}
             >
-              <ArtifactCardMedia
-                artifact={artifact}
-                urlPath={urlPath}
-                height={height}
-              />
-              <CardContent
+              <Box
+                component="div"
                 sx={{
-                  display: "flex",
-                  flexDirection: "row",
-                  alignItems: "center",
-                  boxSizing: "border-box",
-                  mt: "auto",
-                  padding: `${theme.spacing(1)} !important`,
-                  width: "100%",
+                  backgroundColor: theme.palette.action.hover,
+                  borderBottom: `1px solid ${theme.palette.divider}`,
                 }}
               >
-                <Typography
-                  sx={{
-                    p: theme.spacing(0.5, 0),
-                    flexGrow: 1,
-                    minWidth: 0,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {artifact.filename}
-                </Typography>
-                {isTableArtifact(artifact) ? (
-                  <IconButton
-                    aria-label="show artifact table"
-                    size="small"
-                    color="inherit"
-                    sx={{ flexShrink: 0 }}
-                    onClick={() => {
-                      openTableArtifactModal(urlPath, artifact)
-                    }}
+                <ArtifactCardMedia
+                  artifact={artifact}
+                  urlPath={urlPath}
+                  height={height}
+                />
+              </Box>
+              <Box
+                component="div"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.5,
+                  px: 1.25,
+                  py: 0.75,
+                  mt: "auto",
+                }}
+              >
+                <Box component="div" sx={{ flexGrow: 1, minWidth: 0 }}>
+                  <Tooltip title={artifact.filename}>
+                    <Typography
+                      noWrap
+                      sx={{ fontSize: "0.8rem", fontWeight: 600 }}
+                    >
+                      {artifact.filename}
+                    </Typography>
+                  </Tooltip>
+                  <Typography
+                    noWrap
+                    variant="caption"
+                    color="text.secondary"
+                    component="div"
                   >
-                    <FullscreenIcon />
-                  </IconButton>
-                ) : null}
-                {isArtifactModifiable && (
-                  <IconButton
-                    aria-label="delete artifact"
-                    size="small"
-                    color="inherit"
-                    sx={{ flexShrink: 0 }}
-                    onClick={() => {
-                      openDeleteArtifactDialog(
-                        studyOrTrial.type === "study"
-                          ? {
-                              type: "study",
-                              studyId: studyOrTrial.study.id,
-                              artifact,
-                            }
-                          : {
-                              type: "trial",
-                              studyId: studyOrTrial.trial.study_id,
-                              trialId: studyOrTrial.trial.trial_id,
-                              artifact,
-                            }
-                      )
-                    }}
-                  >
-                    <DeleteIcon />
-                  </IconButton>
-                )}
-                <IconButton
-                  aria-label="download artifact"
-                  size="small"
-                  color="inherit"
-                  download={artifact.filename}
-                  sx={{ flexShrink: 0 }}
-                  href={urlPath}
+                    {artifact.mimetype || "unknown type"}
+                  </Typography>
+                </Box>
+                <Box
+                  component="div"
+                  className="artifact-actions"
+                  sx={{ display: "flex", flexShrink: 0 }}
                 >
-                  <DownloadIcon />
-                </IconButton>
-              </CardContent>
+                  {isTableArtifact(artifact) ? (
+                    <Tooltip title="Open table">
+                      <IconButton
+                        aria-label="show artifact table"
+                        color="inherit"
+                        onClick={() => {
+                          openTableArtifactModal(urlPath, artifact)
+                        }}
+                      >
+                        <FullscreenIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  ) : null}
+                  <Tooltip title="Download">
+                    <IconButton
+                      aria-label="download artifact"
+                      color="inherit"
+                      download={artifact.filename}
+                      href={urlPath}
+                    >
+                      <DownloadIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  {isArtifactModifiable && (
+                    <Tooltip title="Delete">
+                      <IconButton
+                        aria-label="delete artifact"
+                        color="inherit"
+                        onClick={() => {
+                          openDeleteArtifactDialog(
+                            studyOrTrial.type === "study"
+                              ? {
+                                  type: "study",
+                                  studyId: studyOrTrial.study.id,
+                                  artifact,
+                                }
+                              : {
+                                  type: "trial",
+                                  studyId: studyOrTrial.trial.study_id,
+                                  trialId: studyOrTrial.trial.trial_id,
+                                  artifact,
+                                }
+                          )
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              </Box>
             </Card>
           )
         })}
         {isArtifactModifiable && (
-          <ArtifactUploader
-            studyOrTrial={studyOrTrial}
-            width={width}
-            height={height}
-          />
+          <ArtifactUploader studyOrTrial={studyOrTrial} height={height} />
         )}
       </Box>
+      {!isArtifactModifiable && sortedArtifacts.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          No artifacts.
+        </Typography>
+      )}
       {renderDeleteArtifactDialog()}
       {renderTableArtifactModal()}
     </>
@@ -200,9 +217,8 @@ export const ArtifactCards: FC<{
 
 const ArtifactUploader: FC<{
   studyOrTrial: StudyOrTrial
-  width: string
   height: string
-}> = ({ studyOrTrial, width, height }) => {
+}> = ({ studyOrTrial, height }) => {
   const theme = useTheme()
   const action = actionCreator()
   const [dragOver, setDragOver] = useState(false)
@@ -215,20 +231,28 @@ const ArtifactUploader: FC<{
     inputRef.current.click()
   }
 
+  const uploadFiles = (files: FileList) => {
+    for (let i = 0; i < files.length; i++) {
+      if (studyOrTrial.type === "study") {
+        action.uploadStudyArtifact(studyOrTrial.study.id, files[i])
+      } else if (studyOrTrial.type === "trial") {
+        action.uploadTrialArtifact(
+          studyOrTrial.trial.study_id,
+          studyOrTrial.trial.trial_id,
+          files[i]
+        )
+      }
+    }
+  }
+
   const handleOnChange: ChangeEventHandler<HTMLInputElement> = (e) => {
     const files = e.target.files
     if (files === null) {
       return
     }
-    if (studyOrTrial.type === "study") {
-      action.uploadStudyArtifact(studyOrTrial.study.id, files[0])
-    } else if (studyOrTrial.type === "trial") {
-      action.uploadTrialArtifact(
-        studyOrTrial.trial.study_id,
-        studyOrTrial.trial.trial_id,
-        files[0]
-      )
-    }
+    uploadFiles(files)
+    // Allow selecting the same file again.
+    e.target.value = ""
   }
 
   const handleDragOver: DragEventHandler = (e) => {
@@ -248,42 +272,26 @@ const ArtifactUploader: FC<{
   const handleDrop: DragEventHandler = (e) => {
     e.stopPropagation()
     e.preventDefault()
-    const files = e.dataTransfer.files
     setDragOver(false)
-    for (let i = 0; i < files.length; i++) {
-      if (studyOrTrial.type === "study") {
-        action.uploadStudyArtifact(studyOrTrial.study.id, files[i])
-      } else if (studyOrTrial.type === "trial") {
-        action.uploadTrialArtifact(
-          studyOrTrial.trial.study_id,
-          studyOrTrial.trial.trial_id,
-          files[i]
-        )
-      }
-    }
+    uploadFiles(e.dataTransfer.files)
   }
 
   return (
     <Card
       sx={{
-        marginBottom: theme.spacing(2),
-        width: width,
-        minHeight: height,
-        margin: theme.spacing(0, 1, 1, 0),
-        border: dragOver
-          ? `3px dashed ${theme.palette.mode === "dark" ? "white" : "black"}`
-          : `1px solid ${theme.palette.divider}`,
+        minHeight: `calc(${height} + 48px)`,
+        borderStyle: "dashed",
+        borderWidth: dragOver ? 2 : 1,
+        borderColor: dragOver ? theme.palette.primary.main : undefined,
+        backgroundColor: dragOver
+          ? theme.palette.action.selected
+          : "transparent",
       }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <CardActionArea
-        onClick={handleClick}
-        sx={{
-          height: "100%",
-        }}
-      >
+      <CardActionArea onClick={handleClick} sx={{ height: "100%" }}>
         <CardContent
           sx={{
             display: "flex",
@@ -291,22 +299,28 @@ const ArtifactUploader: FC<{
             flexDirection: "column",
             justifyContent: "center",
             alignItems: "center",
+            gap: 0.5,
+            textAlign: "center",
           }}
         >
           <UploadFileIcon
-            sx={{ fontSize: 80, marginBottom: theme.spacing(2) }}
+            sx={{
+              fontSize: 36,
+              color: dragOver ? "primary.main" : "text.secondary",
+            }}
           />
           <input
             type="file"
+            multiple
             ref={inputRef}
             onChange={handleOnChange}
             style={{ display: "none" }}
           />
-          <Typography>Upload a New File</Typography>
-          <Typography
-            sx={{ textAlign: "center", color: theme.palette.grey.A400 }}
-          >
-            Drag your file here or click to browse.
+          <Typography sx={{ fontWeight: 600, fontSize: "0.85rem" }}>
+            Upload files
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Drop files here or click to browse
           </Typography>
         </CardContent>
       </CardActionArea>

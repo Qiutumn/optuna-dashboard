@@ -1,6 +1,7 @@
 import CheckBoxIcon from "@mui/icons-material/CheckBox"
 import CheckBoxOutlineBlankIcon from "@mui/icons-material/CheckBoxOutlineBlank"
 import FilterListIcon from "@mui/icons-material/FilterList"
+import StarIcon from "@mui/icons-material/Star"
 import StopCircleIcon from "@mui/icons-material/StopCircle"
 
 import {
@@ -12,6 +13,7 @@ import {
   Menu,
   MenuItem,
   Select,
+  Tooltip,
   Typography,
   useTheme,
 } from "@mui/material"
@@ -35,10 +37,12 @@ import { useConstants } from "../constantsProvider"
 import { useArtifactIsAvailable, useLLMIsAvailable } from "../hooks/useAPIMeta"
 import { useSmartFilteringForm } from "../hooks/useSmartFilteringForm"
 import { trialListDurationTimeUnitState } from "../state"
+import { monoFontFamily } from "../theme"
 import { FormWidgets, StudyDetail, Trial } from "../types/optuna"
 import { useQuery } from "../urlQuery"
 import { ArtifactCards } from "./Artifact/ArtifactCards"
 import { TrialNote } from "./Note"
+import { formatValue, useTrialStateColors } from "./StudySummaryStrip"
 import { TrialFormWidgets } from "./TrialFormWidgets"
 
 const states: Optuna.TrialState[] = [
@@ -324,7 +328,7 @@ export const TrialListDetail: FC<{
         ) : null}
       </Box>
       <Typography
-        variant="h5"
+        variant="h6"
         sx={{
           fontWeight: theme.typography.fontWeightBold,
           marginBottom: theme.spacing(1),
@@ -359,7 +363,7 @@ export const TrialListDetail: FC<{
       {artifactEnabled && (
         <>
           <Typography
-            variant="h5"
+            variant="h6"
             sx={{ fontWeight: theme.typography.fontWeightBold }}
           >
             Artifacts
@@ -475,15 +479,16 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
     return (studyDetail?.best_trials || []).length
   }, [studyDetail?.best_trials])
   const listParentRef = React.useRef(null)
+  const stateColors = useTrialStateColors()
 
   const rowVirtualizer = useVirtualizer({
     count: filteredTrials.length,
     getScrollElement: () => listParentRef.current,
-    estimateSize: () => 73.31,
+    estimateSize: () => 36,
     overscan: 10,
   })
 
-  const trialListWidth = 200
+  const trialListWidth = 240
 
   const selected =
     queried.length > 0
@@ -529,7 +534,7 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
           sx={{
             minWidth: trialListWidth,
             overflow: "auto",
-            height: `calc(100vh - ${theme.spacing(8)})`,
+            height: "calc(100vh - 52px)",
           }}
         >
           <List sx={{ position: "relative" }}>
@@ -696,30 +701,66 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
                       }
                       sx={{
                         width: "100%",
+                        height: 36,
+                        mx: 0,
+                        borderRadius: 0,
                         display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 1,
+                        px: 1.5,
                       }}
                     >
-                      <ListItemText primary={`Trial ${trial.number}`} />
-                      <Box component="div">
-                        <Chip
-                          color={getChipColor(trial.state)}
-                          label={trial.state}
-                          sx={{ margin: theme.spacing(0) }}
-                          size="small"
-                          variant="outlined"
+                      <Tooltip title={trial.state} placement="left">
+                        <Box
+                          component="span"
+                          sx={{
+                            width: 8,
+                            height: 8,
+                            flexShrink: 0,
+                            borderRadius: "50%",
+                            backgroundColor: stateColors[trial.state],
+                          }}
                         />
-                        {isBestTrial(trial.trial_id) ? (
-                          <Chip
-                            label={"Best Trial"}
-                            color="secondary"
-                            sx={{ marginLeft: theme.spacing(1) }}
-                            size="small"
-                            variant="outlined"
+                      </Tooltip>
+                      <Typography
+                        sx={{
+                          fontFamily: monoFontFamily,
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          minWidth: 44,
+                        }}
+                      >
+                        #{trial.number}
+                      </Typography>
+                      <Typography
+                        noWrap
+                        sx={{
+                          flexGrow: 1,
+                          textAlign: "right",
+                          fontFamily: monoFontFamily,
+                          fontSize: "0.75rem",
+                          color: "text.secondary",
+                        }}
+                      >
+                        {trial.values !== undefined
+                          ? trial.values
+                              .map((v) => formatValue(Number(v)))
+                              .join(", ")
+                          : trial.state}
+                      </Typography>
+                      {isBestTrial(trial.trial_id) ? (
+                        <Tooltip title="Best trial">
+                          <StarIcon
+                            sx={{
+                              fontSize: 15,
+                              color: theme.palette.secondary.main,
+                            }}
                           />
-                        ) : null}
-                      </Box>
+                        </Tooltip>
+                      ) : (
+                        <Box component="span" sx={{ width: 15 }} />
+                      )}
                     </ListItemButton>
                   </ListItem>
                 )
@@ -733,7 +774,7 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
           sx={{
             flexGrow: 1,
             overflow: "auto",
-            height: `calc(100vh - ${theme.spacing(8)})`,
+            height: "calc(100vh - 52px)",
           }}
         >
           <Box

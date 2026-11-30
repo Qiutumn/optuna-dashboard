@@ -7,9 +7,12 @@ import importlib
 import io
 from itertools import chain
 import logging
+import math
 import mimetypes
 import os
 import re
+import threading
+import time
 import typing
 import warnings
 
@@ -31,6 +34,7 @@ from ._bottle_util import BottleViewReturn
 from ._bottle_util import json_api_view
 from ._custom_plot_data import get_plotly_graph_objects
 from ._importance import get_param_importance_from_trials_cache
+from ._importance import StudyWrapper
 from ._inmemory_cache import get_cached_extra_study_property
 from ._inmemory_cache import InMemoryCache
 from ._pareto_front import get_pareto_front_trials
@@ -44,8 +48,10 @@ from ._rdb_migration import register_rdb_migration_route
 from ._serializer import serialize_frozen_study
 from ._serializer import serialize_study_detail
 from ._storage import create_new_study
-from ._storage import get_studies
+from ._storage import get_best_trials_from_cache
 from ._storage import get_study
+from ._storage import get_study_stats
+from ._storage import get_study_summaries_lightweight
 from ._storage import get_trials
 from ._storage_url import get_storage
 from .artifact._backend import delete_all_artifacts
@@ -76,6 +82,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "public")
 IMG_DIR = os.path.join(BASE_DIR, "img")
 cached_path_exists = functools.lru_cache(maxsize=10)(os.path.exists)
+INITIAL_LOAD_FULL_SYNC_SECONDS = 30.0
 
 
 @dataclass
@@ -148,12 +155,45 @@ def create_app(
     @app.get("/api/studies")
     @json_api_view
     def list_studies() -> dict[str, Any]:
-        studies = get_studies(storage)
+        studies = get_study_summaries_lightweight(storage, _SYSTEM_ATTR_PREFERENTIAL_STUDY)
         serialized = [serialize_frozen_study(s) for s in studies]
         # TODO(umezawa): Rename `study_summaries` to `studies`.
         return {
             "study_summaries": serialized,
         }
+
+    study_stats_cache: dict[str, Any] = {"at": -math.inf, "value": None}
+    study_stats_lock = threading.Lock()
+
+    @app.get("/api/studies/stats")
+    @json_api_view
+    def list_study_stats() -> dict[str, Any]:
+        # Aggregations over all trials can be expensive on large databases, so the result is
+        # shared between requests for a few seconds (and concurrent requests wait for one query).
+        with study_stats_lock:
+            now = time.monotonic()
+            if study_stats_cache["value"] is None or now - study_stats_cache["at"] > 5.0:
+                stats = get_study_stats(storage)
+                study_stats_cache["value"] = [
+                    {
+                        "study_id": study_id,
+                        "n_trials": s["n_trials"],
+                        "state_counts": s["state_counts"],
+                        "last_activity": (
+                            s["last_activity"].isoformat()
+                            if s["last_activity"] is not None
+                            else None
+                        ),
+                        "best_value": (
+                            s["best_value"]
+                            if s["best_value"] is None or math.isfinite(s["best_value"])
+                            else None
+                        ),
+                    }
+                    for study_id, s in stats.items()
+                ]
+                study_stats_cache["at"] = time.monotonic()
+            return {"study_stats": study_stats_cache["value"]}
 
     @app.post("/api/studies")
     @json_api_view
@@ -216,6 +256,7 @@ def create_app(
             response.status = 500
             storage.delete_study(dst_study._study_id)
             return {"reason": "Failed to rename study."}
+        app._inmemory_cache.forget_study(src_study._study_id)
         new_study = get_study(storage, dst_study._study_id)
         if new_study is None:
             response.status = 500
@@ -239,6 +280,7 @@ def create_app(
         except KeyError:
             response.status = 404  # Not found
             return {"reason": f"study_id={study_id} is not found"}
+        app._inmemory_cache.forget_study(study_id)
         response.status = 204  # No content
         return {}
 
@@ -257,7 +299,14 @@ def create_app(
         if study is None:
             response.status = 404  # Not found
             return {"reason": f"study_id={study_id} is not found"}
-        trials = get_trials(app._inmemory_cache, storage, study_id)
+        # A request with `after=0` is the initial page load. Make sure the user sees up-to-date
+        # trials there even if finished trials were modified by other processes.
+        trials = get_trials(
+            app._inmemory_cache,
+            storage,
+            study_id,
+            full_sync_if_older_than=(INITIAL_LOAD_FULL_SYNC_SECONDS if after == 0 else None),
+        )
 
         system_attrs = getattr(study, "system_attrs", {})
         is_preferential = system_attrs.get(_SYSTEM_ATTR_PREFERENTIAL_STUDY, False)
@@ -265,10 +314,7 @@ def create_app(
         if is_preferential:
             best_trials = get_best_preferential_trials(study_id, storage)
         elif len(study.directions) == 1:
-            if len([t for t in trials if t.state == TrialState.COMPLETE]) == 0:
-                best_trials = []
-            else:
-                best_trials = [storage.get_best_trial(study_id)]
+            best_trials = get_best_trials_from_cache(trials, study.directions)
         else:
             best_trials = get_pareto_front_trials(trials=trials, directions=study.directions)
         (
@@ -325,9 +371,12 @@ def create_app(
     @app.get("/api/studies/<study_id:int>/plot/<plot_type>")
     @json_api_view
     def get_plot(study_id: int, plot_type: str) -> dict[str, Any]:
-        study = optuna.load_study(
-            study_name=storage.get_study_name_from_id(study_id), storage=storage
-        )
+        try:
+            trials = get_trials(app._inmemory_cache, storage, study_id)
+            study = StudyWrapper(storage, study_id, trials)
+        except KeyError:
+            response.status = 404  # Not found
+            return {"reason": f"study_id={study_id} is not found"}
 
         if len(study.directions) == 1:
             target = None
@@ -511,6 +560,8 @@ def create_app(
 
         for key, val in user_attrs.items():
             storage.set_trial_user_attr(trial_id, key, val)
+        # The trial might be already finished; make sure the change is picked up.
+        app._inmemory_cache.invalidate_trials()
 
         response.status = 204
         return {}
@@ -569,18 +620,20 @@ def create_app(
         # Create a CSV file
         try:
             study_name = storage.get_study_name_from_id(study_id)
-            study = optuna.load_study(storage=storage, study_name=study_name)
+            all_trials = get_trials(app._inmemory_cache, storage, study_id)
+            study = StudyWrapper(storage, study_id, all_trials)
         except KeyError:
             response.status = 404  # Not found
             return {"reason": f"study_id={study_id} is not found"}
 
         if trial_ids is not None:
-            trials = [t for t in study.trials if t.number in trial_ids]
+            trial_id_set = set(trial_ids)
+            trials = [t for t in all_trials if t.number in trial_id_set]
             if not trials:
                 response.status = 404
                 return {"reason": "all specified trial_ids is not found"}
         else:
-            trials = study.trials
+            trials = all_trials
 
         param_names = sorted(set(chain.from_iterable([t.params.keys() for t in trials])))
         user_attr_names = sorted(set(chain.from_iterable([t.user_attrs.keys() for t in trials])))

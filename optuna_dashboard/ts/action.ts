@@ -1,5 +1,5 @@
 import * as Optuna from "@optuna/types"
-import { useAtom, useSetAtom } from "jotai"
+import { useAtom, useSetAtom, useStore } from "jotai"
 import { useSnackbar } from "notistack"
 import { useAPIClient } from "./apiClientProvider"
 import { getDominatedTrials } from "./dominatedTrials"
@@ -12,6 +12,7 @@ import {
   studySummariesState,
   trialsUpdatingState,
 } from "./state"
+import { countFixedTrials, mergeStudyDetail } from "./studyDetailMerge"
 import {
   Artifact,
   FeedbackComponentType,
@@ -20,6 +21,8 @@ import {
   StudySummary,
   Trial,
 } from "./types/optuna"
+
+const inflightStudyDetailRequests = new Set<number>()
 
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export const actionCreator = () => {
@@ -31,9 +34,8 @@ export const actionCreator = () => {
   const setUploading = useSetAtom(isFileUploading)
   const setTrialsUpdating = useSetAtom(trialsUpdatingState)
   const setStudySummariesLoading = useSetAtom(studySummariesLoadingState)
-  const [studyDetailLoading, setStudyDetailLoading] = useAtom(
-    studyDetailLoadingState
-  )
+  const setStudyDetailLoading = useSetAtom(studyDetailLoadingState)
+  const store = useStore()
 
   const setStudyDetailState = (studyId: number, study: StudyDetail) => {
     setStudyDetails((prevVal) => {
@@ -208,33 +210,28 @@ export const actionCreator = () => {
       })
   }
 
-  const updateStudyDetail = (studyId: number) => {
-    if (studyDetailLoading[studyId]) {
-      return
+  const updateStudyDetail = (studyId: number): Promise<void> => {
+    // De-duplicate concurrent requests for the same study. This is tracked outside of React
+    // state because state captured by closures (e.g. timers) can be stale.
+    if (inflightStudyDetailRequests.has(studyId)) {
+      return Promise.resolve()
     }
-    setStudyDetailLoading({ ...studyDetailLoading, [studyId]: true })
-    let nLocalFixedTrials = 0
-    if (studyId in studyDetails) {
-      const currentTrials = studyDetails[studyId].trials
-      const firstUpdatable = currentTrials.findIndex((trial) =>
-        ["Running", "Waiting"].includes(trial.state)
-      )
-      nLocalFixedTrials =
-        firstUpdatable === -1 ? currentTrials.length : firstUpdatable
-    }
-    apiClient
+    inflightStudyDetailRequests.add(studyId)
+    setStudyDetailLoading((prev) => ({ ...prev, [studyId]: true }))
+    const nLocalFixedTrials = countFixedTrials(
+      store.get(studyDetailsState)[studyId]
+    )
+    return apiClient
       .getStudyDetail(studyId, nLocalFixedTrials)
       .then((study) => {
-        setStudyDetailLoading({ ...studyDetailLoading, [studyId]: false })
-        const currentFixedTrials =
-          studyId in studyDetails
-            ? studyDetails[studyId].trials.slice(0, nLocalFixedTrials)
-            : []
-        study.trials = currentFixedTrials.concat(study.trials)
-        setStudyDetailState(studyId, study)
+        // Read the latest state since it might be updated while waiting for the response.
+        const latest = store.get(studyDetailsState)[studyId] ?? null
+        const merged = mergeStudyDetail(latest, study, nLocalFixedTrials)
+        if (merged !== latest) {
+          setStudyDetailState(studyId, merged)
+        }
       })
       .catch((err) => {
-        setStudyDetailLoading({ ...studyDetailLoading, [studyId]: false })
         const reason = err.response?.data.reason
         if (reason !== undefined) {
           enqueueSnackbar(`Failed to fetch study (reason=${reason})`, {
@@ -242,6 +239,10 @@ export const actionCreator = () => {
           })
         }
         console.log(err)
+      })
+      .finally(() => {
+        inflightStudyDetailRequests.delete(studyId)
+        setStudyDetailLoading((prev) => ({ ...prev, [studyId]: false }))
       })
   }
 

@@ -82,9 +82,15 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
   return (
     <Box
       component="div"
-      sx={{ display: "flex", width: width, flexDirection: "column" }}
+      sx={{
+        display: "flex",
+        width: width,
+        flexDirection: "column",
+        gap: 2,
+        p: { xs: 1.5, md: 2 },
+      }}
     >
-      <Alert severity="info" sx={{ m: theme.spacing(2) }}>
+      <Alert severity="info">
         {llmEnabled
           ? "Enter natural language conditions in the text box to filter trials. You can also drag on the parallel coordinate plot, and all views will update accordingly."
           : "You can drag on the parallel coordinate plot to select trials within a certain range. The filtered trials are then shown consistently in the optimization history and trial table."}
@@ -95,7 +101,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
           display: "flex",
           flexDirection: { xs: "column", md: "row" },
           gap: theme.spacing(1),
-          padding: theme.spacing(2),
+          alignItems: { md: "center" },
         }}
       >
         {llmEnabled && (
@@ -145,7 +151,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
           label="Show Artifacts"
         />
       </FormControl>
-      <Card sx={{ margin: theme.spacing(1, 2) }}>
+      <Card>
         <CardContent>
           <PlotParallelCoordinate
             study={{
@@ -159,7 +165,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
         </CardContent>
       </Card>
       {studyDetail.directions.length === 1 ? (
-        <Card sx={{ margin: theme.spacing(2) }}>
+        <Card>
           <CardContent>
             <GraphHistory
               studies={[
@@ -175,7 +181,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
           </CardContent>
         </Card>
       ) : (
-        <Card sx={{ margin: theme.spacing(2) }}>
+        <Card>
           <CardContent>
             <GraphParetoFront
               study={{
@@ -188,7 +194,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
         </Card>
       )}
       {showArtifacts ? (
-        <Card sx={{ margin: theme.spacing(2) }}>
+        <Card>
           <CardContent>
             <SelectedTrialArtifactCards
               study={studyDetail}
@@ -199,7 +205,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
       ) : null}
       {study && (
         <Box component="div" sx={{ display: "flex", flexDirection: "column" }}>
-          <Card sx={{ margin: theme.spacing(2) }}>
+          <Card>
             <CardContent>
               <TrialTable
                 study={{
@@ -221,7 +227,7 @@ export const TrialSelection: FC<{ studyDetail: StudyDetail }> = ({
                       }?trial_ids=${selectedTrials.join()}`
                     : `/csv/${studyDetail.id}`
                 }
-                sx={{ marginRight: theme.spacing(2), minWidth: "120px" }}
+                sx={{ mt: 1.5 }}
               >
                 Download CSV File
               </Button>

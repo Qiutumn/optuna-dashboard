@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import functools
+import gzip
 import json
 import logging
 import traceback
@@ -14,6 +15,7 @@ from typing import Union
 
 from bottle import BaseResponse
 from bottle import HTTPError
+from bottle import request
 from bottle import response
 
 
@@ -23,13 +25,33 @@ BottleAPIView = TypeVar("BottleAPIView", bound=Callable[..., Dict[str, Any]])
 logger = logging.getLogger(__name__)
 
 
+# Responses smaller than this are not compressed since it doesn't pay off.
+GZIP_MIN_SIZE = 8 * 1024
+
+
+def _encode_json_response(body: Any) -> Any:
+    if isinstance(body, dict):
+        encoded: bytes = json.dumps(body, separators=(",", ":")).encode("utf-8")
+    elif isinstance(body, str):
+        encoded = body.encode("utf-8")
+    else:
+        return body
+    if len(encoded) >= GZIP_MIN_SIZE and "gzip" in request.headers.get("Accept-Encoding", ""):
+        # Level 1 is several times faster than the default level and still shrinks the JSON
+        # payloads (which are highly redundant) by roughly an order of magnitude.
+        encoded = gzip.compress(encoded, compresslevel=1)
+        response.set_header("Content-Encoding", "gzip")
+        response.add_header("Vary", "Accept-Encoding")
+    return encoded
+
+
 def json_api_view(view: BottleAPIView) -> BottleAPIView:
     @functools.wraps(view)
     def decorated(*args: list[Any], **kwargs: dict[str, Any]) -> BottleViewReturn:
         try:
             response.content_type = "application/json"
             response_body = view(*args, **kwargs)
-            return response_body
+            return _encode_json_response(response_body)
         except HTTPError as e:
             response.status = e.status_code
             return json.dumps({"reason": str(e.body)})

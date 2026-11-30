@@ -210,7 +210,7 @@ const PreferentialTrial: FC<{
         sx={{
           width: trialWidth,
           minHeight: trialHeight,
-          margin: theme.spacing(2),
+          margin: theme.spacing(1),
         }}
       />
     )
@@ -227,7 +227,7 @@ const PreferentialTrial: FC<{
       sx={{
         width: trialWidth,
         minHeight: trialHeight,
-        margin: theme.spacing(2),
+        margin: theme.spacing(1),
         padding: 0,
         display: "flex",
         flexDirection: "column",
@@ -243,7 +243,7 @@ const PreferentialTrial: FC<{
             display: "flex",
           }}
         >
-          <Typography variant="h5">Trial {trial.number}</Typography>
+          <Typography variant="h6">Trial {trial.number}</Typography>
           {componentType.output_type === "artifact" &&
           artifact !== undefined ? (
             <Typography

@@ -12,10 +12,11 @@ import {
   Typography,
   useTheme,
 } from "@mui/material"
-import { FC, ReactNode, useMemo } from "react"
+import { FC, Fragment, ReactNode, useMemo } from "react"
 import { Link } from "react-router-dom"
 import { StudyDetail, Trial } from "ts/types/optuna"
 import { useConstants } from "../constantsProvider"
+import { monoFontFamily } from "../theme"
 
 const useBestTrials = (studyDetail: StudyDetail | null): Trial[] => {
   return useMemo(() => studyDetail?.best_trials || [], [studyDetail])
@@ -33,41 +34,60 @@ export const BestTrialsCard: FC<{
   let content: ReactNode = null
   if (bestTrials.length === 1) {
     const bestTrial = bestTrials[0]
-    header = `Best Trial (number=${bestTrial.number})`
+    header = `Best Trial · #${bestTrial.number}`
     content = (
       <>
         {!studyDetail?.is_preferential &&
           (bestTrial.values === undefined || bestTrial.values.length === 1 ? (
             <Typography
-              variant="h3"
               sx={{
-                fontWeight: theme.typography.fontWeightBold,
-                marginBottom: theme.spacing(2),
+                fontFamily: monoFontFamily,
+                fontSize: "1.6rem",
+                fontWeight: 650,
+                color: "primary.main",
+                lineHeight: 1.2,
+                mb: 1.5,
+                overflowWrap: "anywhere",
               }}
-              color="secondary"
             >
-              {bestTrial.values}
+              {bestTrial.values?.map((v) => String(v)).join(", ")}
             </Typography>
           ) : (
-            <Typography>
-              Objective Values = [{bestTrial.values?.join(", ")}]
+            <Typography sx={{ fontFamily: monoFontFamily, mb: 1.5 }}>
+              [{bestTrial.values?.join(", ")}]
             </Typography>
           ))}
-        <Typography>
-          Params = [
-          {bestTrial.params
-            .map((p) => `${p.name}: ${p.param_external_value}`)
-            .join(", ")}
-          ]
-        </Typography>
+        <Box
+          component="div"
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "minmax(80px, max-content) 1fr",
+            columnGap: 2,
+            rowGap: 0.5,
+            mb: 1.5,
+          }}
+        >
+          {bestTrial.params.map((p) => (
+            <Fragment key={p.name}>
+              <Typography variant="body2" color="text.secondary" noWrap>
+                {p.name}
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ fontFamily: monoFontFamily, overflowWrap: "anywhere" }}
+              >
+                {p.param_external_value}
+              </Typography>
+            </Fragment>
+          ))}
+        </Box>
         <Button
           variant="outlined"
           startIcon={<LinkIcon />}
           component={Link}
           to={`${url_prefix}/studies/${bestTrial.study_id}/trials?numbers=${bestTrial.number}`}
-          sx={{ margin: theme.spacing(1) }}
         >
-          Details
+          Open trial
         </Button>
       </>
     )
@@ -99,7 +119,7 @@ export const BestTrialsCard: FC<{
                 >
                   <ListItemText
                     primary={
-                      <Typography variant="h5">Trial {trial.number}</Typography>
+                      <Typography variant="h6">Trial {trial.number}</Typography>
                     }
                   />
                   {studyDetail?.is_preferential ? null : (
@@ -130,10 +150,7 @@ export const BestTrialsCard: FC<{
           flexDirection: "column",
         }}
       >
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           {header}
         </Typography>
         {content}

@@ -9,7 +9,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
   Dialog,
   DialogActions,
   DialogContent,
@@ -20,7 +19,10 @@ import {
   ImageListItem,
   ImageListItemBar,
   SxProps,
+  Tab,
+  Tabs,
   TextField,
+  Tooltip,
   Typography,
   useTheme,
 } from "@mui/material"
@@ -271,42 +273,69 @@ const MarkdownEditorModal: FC<{
         bottom: 0,
         height: "100%",
         left: 0,
-        overflow: "scroll",
+        overflow: "auto",
         position: "fixed",
         right: 0,
         top: 0,
         zIndex: zIndex,
-        p: theme.spacing(2),
+        p: { xs: 1.5, md: 2.5 },
+        borderRadius: 0,
         display: "flex",
         flexDirection: "column",
       }}
-    >
-      <CardHeader
-        action={
-          <IconButton
-            onClick={() => {
-              setPreview(!preview)
-              setPreviewMarkdown(
-                textAreaRef.current ? textAreaRef.current.value : ""
-              )
-            }}
-          >
-            {preview ? (
-              <ModeEditIcon color="primary" />
-            ) : (
-              <HtmlIcon color="primary" />
-            )}
-          </IconButton>
+      onKeyDown={(e) => {
+        // Ctrl/Cmd + S saves the note.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault()
+          if (edited && !notLatest && !saving) {
+            handleSave()
+          }
         }
-        title="Markdown Editor"
-      />
+      }}
+    >
+      <Box
+        component="div"
+        sx={{ display: "flex", alignItems: "center", gap: 2, mb: 1 }}
+      >
+        <Typography variant="h6">
+          {trialId === undefined ? "Study note" : "Trial note"}
+        </Typography>
+        <Tabs
+          value={preview ? "preview" : "write"}
+          onChange={(_, v) => {
+            setPreview(v === "preview")
+            setPreviewMarkdown(
+              textAreaRef.current ? textAreaRef.current.value : ""
+            )
+          }}
+        >
+          <Tab
+            value="write"
+            label="Write"
+            icon={<ModeEditIcon fontSize="small" />}
+            iconPosition="start"
+          />
+          <Tab
+            value="preview"
+            label="Preview"
+            icon={<HtmlIcon fontSize="small" />}
+            iconPosition="start"
+          />
+        </Tabs>
+        <Box component="div" sx={{ flexGrow: 1 }} />
+        <Typography variant="caption" color="text.secondary">
+          Markdown supported · Ctrl/⌘+S to save
+        </Typography>
+      </Box>
       <Box
         component="div"
         sx={{
           flexGrow: 1,
           padding: theme.spacing(2),
           display: preview ? "default" : "none",
-          overflow: "scroll",
+          overflow: "auto",
+          border: `1px solid ${theme.palette.divider}`,
+          borderRadius: 2,
         }}
       >
         <MarkdownRenderer body={previewMarkdown} />
@@ -379,9 +408,15 @@ const MarkdownEditorModal: FC<{
             </Button>
           </>
         )}
+        {!notLatest && edited && (
+          <Typography variant="caption" color="warning.main">
+            Unsaved changes
+          </Typography>
+        )}
         <Box component="div" sx={{ flexGrow: 1 }} />
         <Button
           variant="outlined"
+          color="inherit"
           onClick={() => {
             if (edited) {
               openConfirmCloseDialog()
@@ -464,8 +499,9 @@ const ArtifactUploader: FC<{
     <Box
       component="div"
       sx={{
-        width: "300px",
-        padding: theme.spacing(0, 1),
+        width: "260px",
+        flexShrink: 0,
+        padding: theme.spacing(0, 0, 0, 1.5),
         display: "flex",
         flexDirection: "column",
       }}
@@ -473,13 +509,8 @@ const ArtifactUploader: FC<{
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <Typography
-        sx={{
-          fontWeight: theme.typography.fontWeightBold,
-          margin: theme.spacing(1, 0),
-        }}
-      >
-        Image
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+        Images
       </Typography>
       <Button
         loading={uploading}
@@ -500,13 +531,13 @@ const ArtifactUploader: FC<{
         component="div"
         sx={{
           border: dragOver
-            ? `3px dashed ${theme.palette.mode === "dark" ? "white" : "black"}`
+            ? `2px dashed ${theme.palette.primary.main}`
             : `1px solid ${theme.palette.divider}`,
           margin: theme.spacing(1, 0),
-          borderRadius: "4px",
+          borderRadius: 2,
           flexGrow: 1,
           flexBasis: 0,
-          overflow: "scroll",
+          overflow: "auto",
         }}
       >
         {dragOver && (
@@ -520,21 +551,11 @@ const ArtifactUploader: FC<{
               flexDirection: "column",
               justifyContent: "center",
               alignItems: "center",
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? "rgba(255, 255, 255, 0.3)"
-                  : "rgba(0,0,0,0.3)",
+              backgroundColor: theme.palette.action.selected,
             }}
           >
-            <UploadFileIcon
-              sx={{ fontSize: 80, marginBottom: theme.spacing(2) }}
-            />
-            <Typography>Upload a New Image</Typography>
-            <Typography
-              sx={{ textAlign: "center", color: theme.palette.grey.A400 }}
-            >
-              Drag your file here.
-            </Typography>
+            <UploadFileIcon sx={{ fontSize: 36, color: "primary.main" }} />
+            <Typography variant="body2">Drop images to upload</Typography>
           </Box>
         )}
         <ImageList cols={1} sx={{ margin: 0 }}>
@@ -599,30 +620,44 @@ const NoteBase: FC<{
   const theme = useTheme()
   const [editorMounted, setEditorMounted] = useState<boolean>(false)
 
-  const defaultBody = ""
   return (
-    <Card sx={{ overflow: "scroll", ...cardSx }}>
+    <Card sx={{ overflow: "auto", ...cardSx }}>
       <CardContent
         sx={{
           paddingTop: theme.spacing(1),
+          paddingRight: theme.spacing(6),
           position: "relative",
-          minHeight: theme.spacing(7),
+          minHeight: theme.spacing(6),
         }}
       >
-        <MarkdownRenderer body={latestNote.body || defaultBody} />
-        <IconButton
-          sx={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            margin: theme.spacing(1),
-          }}
-          onClick={() => {
-            setEditorMounted(true)
-          }}
-        >
-          <EditIcon />
-        </IconButton>
+        {latestNote.body ? (
+          <MarkdownRenderer body={latestNote.body} />
+        ) : (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ pt: 1, cursor: "pointer" }}
+            onClick={() => setEditorMounted(true)}
+          >
+            No note yet. Click to write one (Markdown supported).
+          </Typography>
+        )}
+        <Tooltip title="Edit note">
+          <IconButton
+            aria-label="edit note"
+            sx={{
+              position: "absolute",
+              top: 0,
+              right: 0,
+              margin: theme.spacing(1),
+            }}
+            onClick={() => {
+              setEditorMounted(true)
+            }}
+          >
+            <EditIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </CardContent>
       {editorMounted && (
         <MarkdownEditorModal

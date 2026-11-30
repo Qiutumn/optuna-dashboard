@@ -34,21 +34,24 @@ import { Link, matchPath, useLocation } from "react-router-dom"
 import {
   drawerOpenState,
   reloadIntervalState,
+  studyDetailLoadingState,
   useStudyIsPreferential,
 } from "../state"
 import { Settings } from "./Settings"
 
 import GitHubIcon from "@mui/icons-material/GitHub"
 import HistoryIcon from "@mui/icons-material/History"
+import HomeIcon from "@mui/icons-material/Home"
 import MenuIcon from "@mui/icons-material/Menu"
 import OpenInNewIcon from "@mui/icons-material/OpenInNew"
 import QueryStatsIcon from "@mui/icons-material/QueryStats"
+import TableChartIcon from "@mui/icons-material/TableChart"
 import ThumbUpAltIcon from "@mui/icons-material/ThumbUpAlt"
-import { Switch } from "@mui/material"
+import { Chip, Switch, Tooltip, Typography } from "@mui/material"
 import { actionCreator } from "../action"
 import { useConstants } from "../constantsProvider"
 
-const drawerWidth = 240
+const drawerWidth = 224
 
 const openedMixin = (theme: Theme): CSSObject => ({
   width: drawerWidth,
@@ -66,9 +69,6 @@ const closedMixin = (theme: Theme): CSSObject => ({
   }),
   overflowX: "hidden",
   width: `calc(${theme.spacing(7)} + 1px)`,
-  [theme.breakpoints.up("sm")]: {
-    width: `calc(${theme.spacing(8)} + 1px)`,
-  },
 })
 
 const DrawerHeader = styled("div")(({ theme }) => ({
@@ -119,6 +119,14 @@ const Drawer = styled(MuiDrawer, {
   }),
 }))
 
+type NavItem = {
+  key: string
+  label: string
+  icon: React.ReactNode
+  to: string
+  pattern: string
+}
+
 export const AppDrawer: FC<{
   studyId?: number
   toggleColorMode: () => void
@@ -133,30 +141,13 @@ export const AppDrawer: FC<{
   const [open, setOpen] = useAtom(drawerOpenState)
   const { pathname } = useLocation()
   const reloadInterval = useAtomValue(reloadIntervalState)
-  const isPreferential =
-    studyId !== undefined ? useStudyIsPreferential(studyId) : null
+  const loadingByStudy = useAtomValue(studyDetailLoadingState)
+  const isPreferential = useStudyIsPreferential(studyId ?? -1)
+  const isSyncing = studyId !== undefined && !!loadingByStudy[studyId]
 
-  const styleListItem = {
-    display: "block",
-  }
-  const styleListItemButton = {
-    minHeight: 48,
-    justifyContent: open ? "initial" : "center",
-    px: 2.5,
-  }
-  const styleListItemIcon = {
-    minWidth: 0,
-    mr: open ? 3 : "auto",
-    justifyContent: "center",
-  }
-  const styleListItemText = {
-    opacity: open ? 1 : 0,
-  }
-  const styleSwitch = {
-    display: open ? "inherit" : "none",
-  }
   const mainSx: SxProps = {
     flexGrow: 1,
+    minWidth: 0,
   }
   if (constants.environment === "jupyterlab") {
     // 100vh - (the height of Optuna Dashboard toolbar) - (the height of JupyterLab toolbar)
@@ -164,318 +155,338 @@ export const AppDrawer: FC<{
     mainSx.overflow = "auto"
   }
 
-  const handleDrawerOpen = () => {
-    setOpen(true)
-  }
-
-  const handleDrawerClose = () => {
-    setOpen(false)
-  }
-
   const [settingOpen, setSettingOpen] = React.useState(false)
 
-  const handleSettingOpen = () => {
-    setSettingOpen(true)
-  }
+  const studyBase = `${url_prefix}/studies/${studyId}`
+  const navItems: NavItem[] = [
+    {
+      key: "History",
+      label: isPreferential ? "Feedback Preference" : "Overview",
+      icon: isPreferential ? <ThumbUpAltIcon /> : <AutoGraphIcon />,
+      to: studyBase,
+      pattern: `${url_prefix}/studies/:studyId`,
+    },
+    ...(isPreferential
+      ? [
+          {
+            key: "PreferenceHistory",
+            label: "Preferences (History)",
+            icon: <HistoryIcon />,
+            to: `${studyBase}/preference-history`,
+            pattern: `${url_prefix}/studies/:studyId/preference-history`,
+          },
+        ]
+      : []),
+    {
+      key: "Analytics",
+      label: "Analytics",
+      icon: <QueryStatsIcon />,
+      to: `${studyBase}/analytics`,
+      pattern: `${url_prefix}/studies/:studyId/analytics`,
+    },
+    {
+      key: "TableList",
+      label: "Trials (List)",
+      icon: <ViewListIcon />,
+      to: `${studyBase}/trials`,
+      pattern: `${url_prefix}/studies/:studyId/trials`,
+    },
+    {
+      key: "TrialTable",
+      label: "Trials (Table)",
+      icon: <TableChartIcon />,
+      to: `${studyBase}/trialTable`,
+      pattern: `${url_prefix}/studies/:studyId/trialTable`,
+    },
+    {
+      key: "TrialSelection",
+      label: "Smart Selection",
+      icon: <RuleIcon />,
+      to: `${studyBase}/smartSelection`,
+      pattern: `${url_prefix}/studies/:studyId/smartSelection`,
+    },
+    {
+      key: "Note",
+      label: "Note",
+      icon: <RateReviewIcon />,
+      to: `${studyBase}/note`,
+      pattern: `${url_prefix}/studies/:studyId/note`,
+    },
+  ]
 
-  const handleSettingClose = () => {
-    setSettingOpen(false)
+  const itemSx = {
+    minHeight: 38,
+    my: 0.25,
+    mx: 1,
+    px: 1.25,
+    justifyContent: open ? "initial" : "center",
   }
+  const iconSx = {
+    minWidth: 0,
+    mr: open ? 1.5 : "auto",
+    justifyContent: "center",
+    "& svg": { fontSize: 20 },
+  }
+  const textSx = { opacity: open ? 1 : 0, whiteSpace: "nowrap" }
+  const trailingSx = { display: open ? "inherit" : "none" }
+
+  const navButton = (item: {
+    key: string
+    label: string
+    icon: React.ReactNode
+    selected?: boolean
+    trailing?: React.ReactNode
+    linkProps?: Record<string, unknown>
+    onClick?: () => void
+  }) => (
+    <ListItem key={item.key} disablePadding sx={{ display: "block" }}>
+      <Tooltip title={open ? "" : item.label} placement="right">
+        <ListItemButton
+          {...(item.linkProps ?? {})}
+          onClick={item.onClick}
+          selected={item.selected}
+          sx={itemSx}
+        >
+          <ListItemIcon sx={iconSx}>{item.icon}</ListItemIcon>
+          <ListItemText primary={item.label} sx={textSx} />
+          {item.trailing !== undefined && (
+            <Box component="span" sx={trailingSx}>
+              {item.trailing}
+            </Box>
+          )}
+        </ListItemButton>
+      </Tooltip>
+    </ListItem>
+  )
 
   return (
     <Box component="div" sx={{ display: "flex", width: "100%" }}>
       <AppBar position="fixed" open={open}>
-        <Toolbar>
+        <Toolbar sx={{ gap: 1 }}>
           <IconButton
             color="inherit"
             aria-label="open drawer"
-            onClick={handleDrawerOpen}
+            onClick={() => setOpen(true)}
             edge="start"
             sx={{
-              marginRight: 5,
+              marginRight: 1,
               ...(open && { display: "none" }),
             }}
           >
-            <MenuIcon />
+            <MenuIcon fontSize="small" />
           </IconButton>
-          {toolbar}
+          <Box
+            component="div"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              minWidth: 0,
+              flexGrow: 1,
+            }}
+          >
+            {toolbar}
+          </Box>
+          {studyId !== undefined && (
+            <Tooltip
+              title={
+                reloadInterval === -1
+                  ? "Live update is off"
+                  : isSyncing
+                    ? "Syncing…"
+                    : "Live update is on"
+              }
+            >
+              <Chip
+                size="small"
+                variant="outlined"
+                onClick={() =>
+                  action.saveReloadInterval(reloadInterval === -1 ? 10 : -1)
+                }
+                icon={
+                  <Box
+                    component="span"
+                    sx={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      ml: "8px !important",
+                      backgroundColor:
+                        reloadInterval === -1
+                          ? theme.palette.text.disabled
+                          : theme.palette.success.main,
+                      animation:
+                        reloadInterval !== -1 && isSyncing
+                          ? "optuna-pulse 1s ease-in-out infinite"
+                          : "none",
+                      "@keyframes optuna-pulse": {
+                        "0%, 100%": { opacity: 1 },
+                        "50%": { opacity: 0.25 },
+                      },
+                    }}
+                  />
+                }
+                label={reloadInterval === -1 ? "Paused" : "Live"}
+              />
+            </Tooltip>
+          )}
         </Toolbar>
       </AppBar>
       <Drawer variant="permanent" open={open}>
-        <DrawerHeader>
-          <IconButton onClick={handleDrawerClose}>
-            {theme.direction === "rtl" ? (
-              <ChevronRightIcon />
+        <DrawerHeader
+          sx={{ justifyContent: open ? "space-between" : "center" }}
+        >
+          {open && (
+            <Box
+              component={Link}
+              to={`${url_prefix}/`}
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                pl: 1,
+                color: "text.primary",
+                textDecoration: "none",
+              }}
+            >
+              <OptunaMark />
+              <Typography sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                Optuna Dashboard
+              </Typography>
+            </Box>
+          )}
+          <IconButton onClick={() => setOpen(!open)}>
+            {open ? (
+              <ChevronLeftIcon fontSize="small" />
             ) : (
-              <ChevronLeftIcon />
+              <ChevronRightIcon fontSize="small" />
             )}
           </IconButton>
         </DrawerHeader>
         <Divider />
-        {pathname.startsWith(`${url_prefix}/studies/`) && (
-          <List>
-            <ListItem
-              key="History"
-              disablePadding
-              sx={styleListItem}
-              title={isPreferential ? "Feedback Preference" : "History"}
-            >
-              <ListItemButton
-                component={Link}
-                to={`${url_prefix}/studies/${studyId}`}
-                sx={styleListItemButton}
-                selected={
-                  matchPath(`${url_prefix}/studies/:studyId`, pathname) !== null
-                }
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  {isPreferential ? <ThumbUpAltIcon /> : <AutoGraphIcon />}
-                </ListItemIcon>
-                <ListItemText
-                  primary={isPreferential ? "Feedback Preference" : "History"}
-                  sx={styleListItemText}
-                />
-              </ListItemButton>
-            </ListItem>
-            {isPreferential && (
-              <ListItem
-                key="PreferenceHistory"
-                disablePadding
-                sx={styleListItem}
-                title="Preference (History)"
-              >
-                <ListItemButton
-                  component={Link}
-                  to={`${url_prefix}/studies/${studyId}/preference-history`}
-                  sx={styleListItemButton}
-                  selected={
-                    matchPath(
-                      `${url_prefix}/studies/:studyId/preference-history`,
-                      pathname
-                    ) !== null
-                  }
+        <List dense sx={{ py: 1 }}>
+          {navButton({
+            key: "Studies",
+            label: "All studies",
+            icon: <HomeIcon />,
+            selected: pathname === `${url_prefix}/` || pathname === url_prefix,
+            linkProps: { component: Link, to: `${url_prefix}/` },
+          })}
+        </List>
+        {studyId !== undefined &&
+          pathname.startsWith(`${url_prefix}/studies/`) && (
+            <>
+              <Divider />
+              {open && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{
+                    px: 2.25,
+                    pt: 1.5,
+                    fontWeight: 600,
+                    letterSpacing: "0.05em",
+                    textTransform: "uppercase",
+                  }}
                 >
-                  <ListItemIcon sx={styleListItemIcon}>
-                    <HistoryIcon />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary="Preferences (History)"
-                    sx={styleListItemText}
-                  />
-                </ListItemButton>
-              </ListItem>
-            )}
-            <ListItem
-              key="Analytics"
-              disablePadding
-              sx={styleListItem}
-              title="Analytics"
-            >
-              <ListItemButton
-                component={Link}
-                to={`${url_prefix}/studies/${studyId}/analytics`}
-                sx={styleListItemButton}
-                selected={
-                  matchPath(
-                    `${url_prefix}/studies/:studyId/analytics`,
-                    pathname
-                  ) !== null
-                }
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  <QueryStatsIcon />
-                </ListItemIcon>
-                <ListItemText primary="Analytics" sx={styleListItemText} />
-              </ListItemButton>
-            </ListItem>
-            <ListItem
-              key="TableList"
-              disablePadding
-              sx={styleListItem}
-              title="Trials (List)"
-            >
-              <ListItemButton
-                component={Link}
-                to={`${url_prefix}/studies/${studyId}/trials`}
-                sx={styleListItemButton}
-                selected={
-                  matchPath(
-                    `${url_prefix}/studies/:studyId/trials`,
-                    pathname
-                  ) !== null
-                }
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  <ViewListIcon />
-                </ListItemIcon>
-                <ListItemText primary="Trials (List)" sx={styleListItemText} />
-              </ListItemButton>
-            </ListItem>
-            <ListItem
-              key="TrialSelection"
-              disablePadding
-              sx={styleListItem}
-              title="Smart Selection"
-            >
-              <ListItemButton
-                component={Link}
-                to={`${url_prefix}/studies/${studyId}/smartSelection`}
-                sx={styleListItemButton}
-                selected={
-                  matchPath(
-                    `${url_prefix}/studies/:studyId/smartSelection`,
-                    pathname
-                  ) !== null
-                }
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  <RuleIcon />
-                </ListItemIcon>
-                <ListItemText
-                  primary="Smart Selection"
-                  sx={styleListItemText}
-                />
-              </ListItemButton>
-            </ListItem>
-            <ListItem key="Note" disablePadding sx={styleListItem} title="Note">
-              <ListItemButton
-                component={Link}
-                to={`${url_prefix}/studies/${studyId}/note`}
-                sx={styleListItemButton}
-                selected={
-                  matchPath(`${url_prefix}/studies/:studyId/note`, pathname) !==
-                  null
-                }
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  <RateReviewIcon />
-                </ListItemIcon>
-                <ListItemText primary="Note" sx={styleListItemText} />
-              </ListItemButton>
-            </ListItem>
-          </List>
-        )}
+                  Study
+                </Typography>
+              )}
+              <List dense sx={{ py: 0.5 }}>
+                {navItems.map((item) =>
+                  navButton({
+                    key: item.key,
+                    label: item.label,
+                    icon: item.icon,
+                    selected: matchPath(item.pattern, pathname) !== null,
+                    linkProps: { component: Link, to: item.to },
+                  })
+                )}
+              </List>
+            </>
+          )}
         <Box component="div" sx={{ flexGrow: 1 }} />
         <Divider />
-        <List>
-          {studyId !== undefined && (
-            <ListItem
-              key="LiveUpdate"
-              disablePadding
-              sx={styleListItem}
-              title="Live Update"
-            >
-              <ListItemButton
-                sx={styleListItemButton}
-                onClick={() => {
-                  action.saveReloadInterval(reloadInterval === -1 ? 10 : -1)
-                }}
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  {reloadInterval === -1 ? <SyncDisabledIcon /> : <SyncIcon />}
-                </ListItemIcon>
-                <ListItemText primary="Live Update" sx={styleListItemText} />
+        <List dense sx={{ py: 1 }}>
+          {studyId !== undefined &&
+            navButton({
+              key: "LiveUpdate",
+              label: "Live Update",
+              icon: reloadInterval === -1 ? <SyncDisabledIcon /> : <SyncIcon />,
+              onClick: () =>
+                action.saveReloadInterval(reloadInterval === -1 ? 10 : -1),
+              trailing: (
                 <Switch
                   edge="end"
                   checked={reloadInterval !== -1}
-                  sx={styleSwitch}
                   inputProps={{
                     "aria-labelledby": "switch-list-label-live-update",
                   }}
                 />
-              </ListItemButton>
-            </ListItem>
-          )}
-          <ListItem
-            key="Settings"
-            disablePadding
-            sx={styleListItem}
-            title="Settings"
-          >
-            <ListItemButton
-              sx={styleListItemButton}
-              onClick={handleSettingOpen}
-            >
-              <ListItemIcon sx={styleListItemIcon}>
-                <SettingsIcon />
-              </ListItemIcon>
-              <ListItemText primary="Settings" sx={styleListItemText} />
-            </ListItemButton>
-            <Modal
-              open={settingOpen}
-              onClose={handleSettingClose}
-              aria-labelledby="modal-modal-title"
-              aria-describedby="modal-modal-description"
-            >
-              <Box
-                component="div"
-                sx={{
-                  position: "absolute",
-                  top: "50%",
-                  left: "50%",
-                  transform: "translate(-50%, -50%)",
-                  overflow: "scroll",
-                  width: "600px",
-                  height: "600px",
-                  bgcolor: "background.paper",
-                }}
-              >
-                <Settings handleClose={handleSettingClose} />
-              </Box>
-            </Modal>
-          </ListItem>
-          {color_mode === undefined && (
-            <ListItem
-              key="DarkMode"
-              disablePadding
-              sx={styleListItem}
-              title="Dark Mode"
-            >
-              <ListItemButton
-                sx={styleListItemButton}
-                onClick={() => {
-                  toggleColorMode()
-                }}
-              >
-                <ListItemIcon sx={styleListItemIcon}>
-                  {theme.palette.mode === "dark" ? (
-                    <Brightness4Icon />
-                  ) : (
-                    <Brightness7Icon />
-                  )}
-                </ListItemIcon>
-                <ListItemText primary="Dark Mode" sx={styleListItemText} />
+              ),
+            })}
+          {navButton({
+            key: "Settings",
+            label: "Settings",
+            icon: <SettingsIcon />,
+            onClick: () => setSettingOpen(true),
+          })}
+          {color_mode === undefined &&
+            navButton({
+              key: "DarkMode",
+              label: "Dark Mode",
+              icon:
+                theme.palette.mode === "dark" ? (
+                  <Brightness4Icon />
+                ) : (
+                  <Brightness7Icon />
+                ),
+              onClick: () => toggleColorMode(),
+              trailing: (
                 <Switch
                   edge="end"
                   checked={theme.palette.mode === "dark"}
-                  sx={styleSwitch}
                   inputProps={{
                     "aria-labelledby": "switch-list-label-dark-mode",
                   }}
                 />
-              </ListItemButton>
-            </ListItem>
-          )}
-          <Divider />
-          <ListItem
-            key="Feedback"
-            disablePadding
-            sx={styleListItem}
-            title="Send Feedback"
-          >
-            <ListItemButton
-              target="_blank"
-              href="https://github.com/optuna/optuna-dashboard/discussions/new/choose"
-              sx={styleListItemButton}
-            >
-              <ListItemIcon sx={styleListItemIcon}>
-                <GitHubIcon />
-              </ListItemIcon>
-              <ListItemText primary="Send Feedback" sx={styleListItemText} />
-              <OpenInNewIcon sx={styleSwitch} />
-            </ListItemButton>
-          </ListItem>
+              ),
+            })}
+          {navButton({
+            key: "Feedback",
+            label: "Send Feedback",
+            icon: <GitHubIcon />,
+            linkProps: {
+              component: "a",
+              target: "_blank",
+              href: "https://github.com/optuna/optuna-dashboard/discussions/new/choose",
+            },
+            trailing: <OpenInNewIcon sx={{ fontSize: 14 }} />,
+          })}
         </List>
+        <Modal
+          open={settingOpen}
+          onClose={() => setSettingOpen(false)}
+          aria-labelledby="modal-modal-title"
+          aria-describedby="modal-modal-description"
+        >
+          <Box
+            component="div"
+            sx={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              overflow: "auto",
+              width: "min(600px, 94vw)",
+              maxHeight: "86vh",
+              bgcolor: "background.paper",
+              borderRadius: 3,
+              border: `1px solid ${theme.palette.divider}`,
+            }}
+          >
+            <Settings handleClose={() => setSettingOpen(false)} />
+          </Box>
+        </Modal>
       </Drawer>
       <Box component="main" sx={mainSx}>
         <DrawerHeader />
@@ -484,3 +495,20 @@ export const AppDrawer: FC<{
     </Box>
   )
 }
+
+const OptunaMark: FC = () => (
+  <svg width="22" height="22" viewBox="0 0 221 210" aria-hidden="true">
+    <path
+      fill="rgb(6, 71, 135)"
+      d="M104.5.6c-31.2 4.6-55 16.5-74.5 37A107.3 107.3 0 0 0 3.2 84.9a78.4 78.4 0 0 0-2.6 24.6c0 12.5.3 16.4 2.2 23.5a114.2 114.2 0 0 0 19.5 38 114 114 0 0 0 103.3 37.5 111.6 111.6 0 0 0 83.1-63.1 100.3 100.3 0 0 0 11-44.9c.4-11.5.1-15.7-1.5-23.5a85.3 85.3 0 0 0-25.1-47.1 98 98 0 0 0-49.4-27c-8-2-31.9-3.4-39.2-2.3z"
+    />
+    <path
+      fill="rgb(39, 126, 170)"
+      d="M96 57.6a58.6 58.6 0 0 0-40 35 43 43 0 0 0 1.6 30.4 62.8 62.8 0 0 0 20.2 22.6 70.7 70.7 0 0 0 28.8 10c34.6 3.2 64.7-28.1 58-60.4a50 50 0 0 0-37.3-37.7c-7.2-1.9-24-1.8-31.3.1z"
+    />
+    <path
+      fill="rgb(150, 205, 225)"
+      d="M109.5 86.9c-12.1 3-20.9 13.7-19.1 23.4 2.6 14.1 25 17.3 37.4 5.4 4.5-4.3 6.4-8.1 6.4-13.1.2-11.4-11.6-18.8-24.7-15.7z"
+    />
+  </svg>
+)

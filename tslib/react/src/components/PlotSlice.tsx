@@ -107,10 +107,7 @@ export const PlotSlice: FC<{
         gap={2}
         sx={{ paddingRight: theme.spacing(2) }}
       >
-        <Typography
-          variant="h6"
-          sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-        >
+        <Typography variant="h6" sx={{ mb: 1 }}>
           Slice
         </Typography>
         {objectiveTargets.length !== 1 && (

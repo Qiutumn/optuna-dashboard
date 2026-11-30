@@ -51,10 +51,7 @@ export const PlotEdf: FC<{
 
   return (
     <Box component="div">
-      <Typography
-        variant="h6"
-        sx={{ margin: "1em 0", fontWeight: theme.typography.fontWeightBold }}
-      >
+      <Typography variant="h6" sx={{ mb: 1 }}>
         {`EDF for ${target.toLabel(studies[0].metric_names)}`}
       </Typography>
       <GraphContainer

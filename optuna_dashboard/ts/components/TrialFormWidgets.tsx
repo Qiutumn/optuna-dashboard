@@ -72,7 +72,7 @@ export const TrialFormWidgets: FC<{
   return (
     <>
       <Typography
-        variant="h5"
+        variant="h6"
         sx={{ fontWeight: theme.typography.fontWeightBold }}
       >
         {headerText}
