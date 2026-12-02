@@ -1,11 +1,12 @@
 import "./index.css"
-import { StrictMode, useEffect, useState } from "react"
+import { StrictMode, useCallback, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { href, useRoute } from "./app/router"
 import { StudyProvider } from "./app/studyContext"
 import { CommandPalette } from "./components/CommandPalette"
 import { Shell } from "./components/Shell"
-import { loadStudy, refreshStudy } from "./data/source"
+import { loadStudy, refreshStudy, reloadStudy } from "./data/source"
+import { ReloadCtx } from "./app/reload"
 import { StudyList } from "./pages/StudyList"
 import { StudyPage } from "./pages/StudyPage"
 import type { Study } from "./types"
@@ -14,6 +15,14 @@ const POLL_MS = 4000
 
 function useStudyData(id: number | null) {
   const [state, setState] = useState<{ id: number; study: Study | null; error: string | null } | null>(null)
+  const latest = useRef<Study | null>(null)
+  latest.current = state?.study ?? null
+  const reload = useCallback(async () => {
+    const cur = latest.current
+    if (!cur) return
+    const next = await reloadStudy(cur)
+    setState({ id: cur.id, study: next, error: null })
+  }, [])
   useEffect(() => {
     if (id === null) return
     let alive = true
@@ -51,7 +60,7 @@ function useStudyData(id: number | null) {
       window.clearTimeout(timer)
     }
   }, [id])
-  return state && state.id === id ? state : null
+  return state && state.id === id ? { ...state, reload } : null
 }
 
 function LoadingStudy() {
@@ -90,9 +99,11 @@ function App() {
         ) : data?.error ? (
           <div className="p-10 text-center text-bad">{data.error}</div>
         ) : study ? (
-          <StudyProvider key={study.id} study={study}>
-            <StudyPage tab={route.tab} trial={route.trial} param={route.param} />
-          </StudyProvider>
+          <ReloadCtx.Provider value={data?.reload ?? (async () => {})}>
+            <StudyProvider key={study.id} study={study}>
+              <StudyPage tab={route.tab} trial={route.trial} param={route.param} />
+            </StudyProvider>
+          </ReloadCtx.Provider>
         ) : (
           <LoadingStudy />
         )}

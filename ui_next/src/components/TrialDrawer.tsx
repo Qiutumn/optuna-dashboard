@@ -1,12 +1,14 @@
-import { Check, ChevronDown, ChevronUp, Copy, Search, X } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Check, ChevronDown, ChevronUp, Copy, Pencil, Search, X } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 import { navigate } from "../app/router"
+import { trialEditingAvailable } from "../data/api"
 import { useStudy } from "../app/studyContext"
 import { cx, fmtDate, fmtDuration, fmtNum, fmtParam } from "../lib/format"
 import { objectiveHistogram, rankOf, similarTrials, topBands, unit } from "../lib/insights"
 import { objectiveValue } from "../lib/stats"
 import type { Trial } from "../types"
 import { axis, Chart } from "./Chart"
+import { TrialEditPanel } from "./TrialEditPanel"
 import { Button, Segmented, StatePill } from "./ui"
 
 /**
@@ -20,6 +22,10 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
   const [q, setQ] = useState("")
   const [sortBy, setSortBy] = useState<"importance" | "deviation">("importance")
   const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const canEdit = study.live && trialEditingAvailable() && trial.id !== undefined
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setEditing(false), [trial.number])
   const imp = useMemo(() => new Map(study.importance[objective] ?? study.importance[0] ?? []), [study, objective])
 
   const rank = useMemo(() => rankOf(study, trial, objective), [study, trial, objective])
@@ -79,6 +85,11 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
         <StatePill state={trial.state} />
         {isBest && <span className="text-[11px] font-medium text-warn">★ {study.directions.length > 1 ? "Pareto" : "Best"}</span>}
         <div className="ml-auto flex items-center">
+          {canEdit && (
+            <Button size="sm" variant={editing ? "outline" : "ghost"} onClick={() => setEditing((e) => !e)} title="Edit this trial">
+              <Pencil className="size-3.5" /> {editing ? "Editing" : "Edit"}
+            </Button>
+          )}
           <Button size="sm" onClick={() => go(-1)} title="Previous (k)" disabled={idx <= 0}>
             <ChevronUp className="size-4" />
           </Button>
@@ -90,6 +101,9 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
           </Button>
         </div>
       </header>
+      {editing ? (
+        <TrialEditPanel key={trial.number} trial={trial} onDone={() => setEditing(false)} />
+      ) : (
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
         <div className="grid grid-cols-2 gap-3">
           {study.objectiveNames.map((n, i) => (
@@ -304,6 +318,7 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
           </section>
         )}
       </div>
+      )}
     </aside>
   )
 }

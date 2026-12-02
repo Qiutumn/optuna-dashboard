@@ -17,11 +17,16 @@ async function get(path: string): Promise<Json> {
 }
 
 /** True when a real optuna-dashboard backend answers on `api/meta`. */
+let editingOn = false
+/** Started with --allow-trial-editing and optuna-trial-admin installed. */
+export const trialEditingAvailable = () => editingOn
+
 export async function probeBackend(): Promise<boolean> {
   try {
     const r = await fetch("api/meta", { headers: { accept: "application/json" } })
     if (!r.ok) return false
     const j = await r.json()
+    editingOn = !!j?.trial_editing_is_available
     return typeof j === "object" && j !== null && "allow_unsafe" in j
   } catch {
     return false
@@ -125,6 +130,7 @@ function convertTrial(t: Json, defs: ParamDef[], index: Map<string, number>): Tr
   const start = epoch(t.datetime_start) ?? Date.now() / 1000
   const end = epoch(t.datetime_complete)
   return {
+    id: t.trial_id,
     number: t.number,
     state,
     values: t.values ? (t.values as unknown[]).map(num) : null,
@@ -173,6 +179,8 @@ function detailBase(id: number, d: Json, defs: ParamDef[], importance: Study["im
 }
 
 const importanceMemo = new Map<number, { nDone: number; value: Study["importance"] }>()
+
+export const forgetImportance = (id: number) => importanceMemo.delete(id)
 
 async function fetchImportance(id: number, nDone: number, nObj: number): Promise<Study["importance"]> {
   const memo = importanceMemo.get(id)
@@ -237,3 +245,54 @@ export async function refreshLiveStudy(prev: Study, full = false): Promise<Study
 function sameTrial(a: Trial, b: Trial | undefined): boolean {
   return !!b && a.state === b.state && a.end === b.end && a.values?.join() === b.values?.join() && a.intermediate.length === b.intermediate.length
 }
+
+// ---- trial editing (needs the backend to run with --allow-trial-editing) ----
+
+export class EditError extends Error {
+  constructor(
+    message: string,
+    readonly applied: string[] = [],
+  ) {
+    super(message)
+  }
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<Json> {
+  const r = await fetch(path, {
+    method,
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (r.status === 204) return {}
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new EditError(j.reason ?? `HTTP ${r.status}`, j.applied ?? [])
+  return j
+}
+
+export interface TrialPatch {
+  params?: Record<string, string | number | boolean>
+  user_attrs?: Record<string, unknown>
+  delete_user_attrs?: string[]
+  state?: TrialState
+  values?: number[]
+}
+
+export const patchTrial = (id: number, patch: TrialPatch) => send("PATCH", `api/trials/${id}`, patch)
+export const resetTrial = (id: number, keepParams: boolean, keepIntermediate: boolean) =>
+  send("POST", `api/trials/${id}/reset`, { keep_params: keepParams, keep_intermediate: keepIntermediate })
+export const trialHistory = async (id: number) =>
+  (await send("GET", `api/trials/${id}/history`)).history as { ts: string; op: string; before: Json; after: Json }[]
+
+export interface MigrationReport {
+  // the server lists trial numbers for each outcome
+  remapped: number[]
+  unchanged: number[]
+  missing: [number, string][]
+  dropped: number[]
+  failed: number[]
+  dry_run: boolean
+}
+export const migrateCategorical = (
+  studyId: number,
+  body: { param_name: string; new_choices: unknown[]; mapping: [unknown, unknown][]; on_missing: string; dry_run: boolean },
+) => send("POST", `api/studies/${studyId}/migrate-categorical`, body) as Promise<MigrationReport>

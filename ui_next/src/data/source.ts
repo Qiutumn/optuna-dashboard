@@ -1,6 +1,6 @@
 import { clock } from "../lib/format"
 import type { Study, StudySummary } from "../types"
-import { fetchSummaries, loadLiveStudy, probeBackend, refreshLiveStudy } from "./api"
+import { fetchSummaries, forgetImportance, loadLiveStudy, probeBackend, refreshLiveStudy } from "./api"
 import { loadStudy as loadDemoStudy, studySummaries as demoSummaries } from "./loader"
 
 /**
@@ -26,4 +26,11 @@ export async function loadStudy(id: number): Promise<Study> {
 /** Live backends only; demo studies never change. Returns `prev` when unchanged. */
 export async function refreshStudy(prev: Study, full = false): Promise<Study> {
   return prev.live ? refreshLiveStudy(prev, full) : prev
+}
+
+/** Full re-read after an edit; importances are recomputed too. */
+export async function reloadStudy(prev: Study): Promise<Study> {
+  if (!prev.live) return prev
+  forgetImportance(prev.id)
+  return refreshLiveStudy(prev, true)
 }

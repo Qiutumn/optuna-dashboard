@@ -31,6 +31,20 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev   # proxies /api to it
 * The built bundle (`pnpm build`) uses relative URLs, so serving `dist/` from the
   same origin as the API works without the proxy.
 
+### Editing trials
+
+Start the backend with `--allow-trial-editing` (and `optuna-trial-admin` installed);
+the UI then shows:
+
+* **Edit** in the trial panel: state, objective values, parameters (typed inputs,
+  dropdowns for categoricals), user attributes (edit / add / delete), **Reset to
+  Waiting** (optionally keeping params / intermediate values), and the trial's
+  edit history. Only changed fields are sent; the server reports applied steps if
+  one fails.
+* **edit…** next to a categorical parameter: change its choices for the whole
+  study, map removed values to new ones, choose what happens to the rest, preview
+  with a dry run, then apply. The database stays readable by stock Optuna.
+
 Regenerate the demo data (needs the repo's Python env with Optuna):
 
 ```bash

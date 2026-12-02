@@ -5,7 +5,9 @@ import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
 import { RAMP } from "../app/theme"
 import { axis, Chart } from "../components/Chart"
+import { MigrateChoices } from "../components/MigrateChoices"
 import { QueryBar } from "../components/QueryBar"
+import { trialEditingAvailable } from "../data/api"
 import { Card, Empty, Segmented, Tag } from "../components/ui"
 import { cx, fmtNum, fmtParam } from "../lib/format"
 import { histogram, objectiveValue, paramNumeric, quantiles, sign, spearman } from "../lib/stats"
@@ -360,6 +362,7 @@ export function ParamExplorer({ param }: { param: string | null }) {
   const byImp = useMemo(() => [...infos].sort((x, y) => y.importance - x.importance), [infos])
   const selected = infos.find((i) => i.def.name === param) ?? byImp[0]
   const [partnerName, setPartnerName] = useState<string | null>(null)
+  const [editChoices, setEditChoices] = useState(false)
   const partner = infos.find((i) => i.def.name === partnerName && i !== selected) ?? byImp.find((i) => i !== selected)
   const select = (n: string) => navigate({ page: "study", studyId: study.id, tab: "params", trial: null, param: n }, true)
 
@@ -367,6 +370,7 @@ export function ParamExplorer({ param }: { param: string | null }) {
   const def = selected.def
   return (
     <div className="h-full grid grid-cols-[300px_1fr] max-md:grid-cols-1 min-h-0">
+      {editChoices && def.type === "categorical" && <MigrateChoices def={def} onClose={() => setEditChoices(false)} />}
       <div className="min-h-0 max-md:h-80">
         <ParamList infos={infos} selected={selected.def.name} onSelect={select} />
       </div>
@@ -381,7 +385,14 @@ export function ParamExplorer({ param }: { param: string | null }) {
                 {def.step !== null && ` · step ${def.step}`}
               </span>
             ) : (
-              <span className="text-muted">{def.choices.length} choices</span>
+              <span className="text-muted">
+                {def.choices.length} choices
+                {study.live && trialEditingAvailable() && (
+                  <button type="button" onClick={() => setEditChoices(true)} className="ml-2 text-accent hover:underline">
+                    edit…
+                  </button>
+                )}
+              </span>
             )}
             <span className="text-muted">
               importance <b className="num text-fg">{(selected.importance * 100).toFixed(1)}%</b>

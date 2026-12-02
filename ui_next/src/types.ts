@@ -15,6 +15,8 @@ export type ParamDef =
 export type ParamValue = number | string | boolean | null
 
 export interface Trial {
+  /** backend trial id (live backends only); needed for edits */
+  id?: number
   number: number
   state: TrialState
   values: (number | null)[] | null
