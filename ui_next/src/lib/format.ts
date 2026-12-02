@@ -30,7 +30,10 @@ export function fmtDuration(sec: number | null | undefined): string {
 export const DEMO_NOW =
   Math.max(...(indexJson as { lastActivity: number }[]).map((s) => s.lastActivity)) + 90
 
-export function fmtRelative(epochSec: number, now = DEMO_NOW): string {
+/** Demo data is frozen in time; a live backend uses the real clock. */
+export const clock = { live: false }
+
+export function fmtRelative(epochSec: number, now = clock.live ? Date.now() / 1000 : DEMO_NOW): string {
   const d = now - epochSec
   if (d < 45) return "just now"
   if (d < 3600) return `${Math.round(d / 60)}m ago`

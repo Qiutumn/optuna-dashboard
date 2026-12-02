@@ -53,4 +53,8 @@ export interface Study extends Omit<StudySummary, "spark" | "stateCounts" | "bes
   stateCounts: Record<TrialState, number>
   bestTrials: Trial[]
   userAttrKeys: string[]
+  /** true when any trial reports intermediate values (pruning-style objectives) */
+  hasIntermediate: boolean
+  /** true when served by a real Optuna backend (can be refreshed) */
+  live: boolean
 }

@@ -21,7 +21,7 @@ type RawTrial = {
 }
 type RawStudy = Omit<
   Study,
-  "trials" | "stateCounts" | "bestTrials" | "userAttrKeys" | "nTrials" | "nParams" | "firstStart" | "lastActivity"
+  "trials" | "stateCounts" | "bestTrials" | "userAttrKeys" | "nTrials" | "nParams" | "firstStart" | "lastActivity" | "hasIntermediate" | "live"
 > & { trials: RawTrial[] }
 
 const STATE: Record<RawTrial["s"], TrialState> = {
@@ -45,42 +45,53 @@ export function loadStudy(id: number): Promise<Study> {
   return p
 }
 
-function hydrate(raw: RawStudy): Study {
-  const stateCounts: Record<TrialState, number> = {
-    Complete: 0,
-    Pruned: 0,
-    Fail: 0,
-    Running: 0,
-    Waiting: 0,
-  }
+export function finalizeStudy(
+  base: Omit<Study, "trials" | "stateCounts" | "bestTrials" | "userAttrKeys" | "nTrials" | "nParams" | "firstStart" | "lastActivity" | "hasIntermediate" | "live">,
+  trials: Trial[],
+  live: boolean,
+): Study {
+  const stateCounts: Record<TrialState, number> = { Complete: 0, Pruned: 0, Fail: 0, Running: 0, Waiting: 0 }
   const uaKeys = new Set<string>()
-  const trials: Trial[] = raw.trials.map((t) => {
-    const state = STATE[t.s]
-    stateCounts[state]++
-    for (const k in t.ua) uaKeys.add(k)
-    return {
-      number: t.n,
-      state,
-      values: t.v,
-      params: t.p,
-      intermediate: t.iv,
-      userAttrs: t.ua,
-      start: t.t0,
-      end: t.t1,
-      worker: t.w,
-    }
-  })
+  let hasIntermediate = false
+  let first = Number.POSITIVE_INFINITY
+  let last = 0
+  for (const t of trials) {
+    stateCounts[t.state]++
+    for (const k in t.userAttrs) uaKeys.add(k)
+    if (t.intermediate.length) hasIntermediate = true
+    if (t.start < first) first = t.start
+    const e = t.end ?? t.start
+    if (e > last) last = e
+  }
   const study: Study = {
-    ...raw,
+    ...base,
     trials,
     stateCounts,
     bestTrials: [],
     userAttrKeys: [...uaKeys],
     nTrials: trials.length,
-    nParams: raw.params.length,
-    firstStart: Math.min(...trials.map((t) => t.start)),
-    lastActivity: Math.max(...trials.map((t) => t.end ?? t.start)),
+    nParams: base.params.length,
+    firstStart: Number.isFinite(first) ? first : 0,
+    lastActivity: last,
+    hasIntermediate,
+    live,
   }
   study.bestTrials = computeBestTrials(study)
   return study
+}
+
+function hydrate(raw: RawStudy): Study {
+  const trials: Trial[] = raw.trials.map((t) => ({
+    number: t.n,
+    state: STATE[t.s],
+    values: t.v,
+    params: t.p,
+    intermediate: t.iv,
+    userAttrs: t.ua,
+    start: t.t0,
+    end: t.t1,
+    worker: t.w,
+  }))
+  const { trials: _drop, ...base } = raw
+  return finalizeStudy(base, trials, false)
 }

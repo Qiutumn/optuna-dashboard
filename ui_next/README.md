@@ -1,9 +1,9 @@
 # Optuna Dashboard · UI Next (prototype)
 
-A standalone redesign of the dashboard front end. It is **UI only**: it does not
-talk to an Optuna backend. Every study shown is embedded in the bundle as JSON
-(`src/data/`), produced by running real Optuna studies (TPE / NSGA-II samplers,
-median & hyperband pruning, fANOVA importances) in `scripts/generate_data.py`.
+A standalone redesign of the dashboard front end. It talks to a **stock
+optuna-dashboard backend** (no server changes, same REST API) and falls back to
+studies embedded in the bundle (`src/data/`, generated from real Optuna runs by
+`scripts/generate_data.py`) when no backend answers on `api/meta`.
 
 ```bash
 cd ui_next
@@ -11,6 +11,25 @@ pnpm install --ignore-workspace
 pnpm dev            # http://localhost:5173
 pnpm build          # static bundle in dist/ (works from any path)
 ```
+
+## Against a real Optuna backend
+
+```bash
+optuna-dashboard sqlite:///example.db --port 8080     # or any RDB storage
+cd ui_next
+OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev   # proxies /api to it
+```
+
+* Studies load once, then refresh every 4 s with `?after=<first unfinished trial>`,
+  so a poll only moves trials that can still change (every 15th poll re-reads all).
+* The UI keeps all trials of the open study in memory as compact arrays and
+  does filtering, sorting and paging locally; the backend is only asked for deltas.
+* Distributions that differ between trials (e.g. edited trials) are merged:
+  categorical choices and numeric bounds grow to cover every trial.
+* Optuna does not record which process ran a trial, so worker lanes in the
+  timeline are inferred by packing overlapping trials.
+* The built bundle (`pnpm build`) uses relative URLs, so serving `dist/` from the
+  same origin as the API works without the proxy.
 
 Regenerate the demo data (needs the repo's Python env with Optuna):
 
@@ -28,7 +47,8 @@ python ui_next/scripts/generate_data.py
 | Cross-filtering | none | brushing any chart (history, slice, parallel axes) adds a filter chip that every other view and the table respect |
 | Parameters | static plots | **Parameter explorer**: fuzzy-searchable, keyboard-navigable list with importance, Spearman direction and good-vs-all distribution sparklines; slice, "where the good trials are" density, and 2-D interaction heatmap per parameter |
 | Navigation | drawer menu | ⌘K **command palette** (studies, pages, parameters, jump to trial number), `1–4` tab keys, `j/k` to step through trials |
-| Trial detail | separate page | slide-over panel: learning curve vs. completed-trial median/IQR, params sorted by importance with percentile markers, copy-as-JSON |
+| Trial detail | separate page | slide-over panel that needs **no per-step values**: rank and objective histogram among all trials, each parameter against the range spanned by the best ~10% of trials (and the best trial), deviation sort, nearest trials in parameter space, copy-as-JSON. Intermediate values appear only when a trial has them |
+| Progress view | learning curves only | "Sampling progress": rolling median and 10–90% spread of the objective, meaningful for any job; per-step curves are shown only if the study reports them |
 | Look | Material 2 | dense dark/light design tokens (Tailwind 4), mono tabular numerals, live-run indicators |
 
 ## Structure

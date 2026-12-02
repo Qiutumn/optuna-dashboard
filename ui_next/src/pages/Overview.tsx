@@ -6,6 +6,7 @@ import { axis, Chart } from "../components/Chart"
 import { QueryBar } from "../components/QueryBar"
 import { Card, Empty, Segmented, Stat, STATE_COLOR, StateBar } from "../components/ui"
 import { fmtDate, fmtDuration, fmtNum, fmtParam } from "../lib/format"
+import { rollingBands } from "../lib/insights"
 import { bestSoFar, objectiveValue, quantiles } from "../lib/stats"
 import type { Trial, TrialState } from "../types"
 
@@ -187,7 +188,7 @@ function ImportanceChart() {
   const { study, objective } = useStudy()
   const imp = (study.importance[objective] ?? []).slice(0, 12)
   return (
-    <Card title="Parameter importance" actions={<span className="text-[11px] text-faint">fANOVA · click to explore</span>} className="h-[380px]" bodyClassName="p-0">
+    <Card title="Parameter importance" actions={<span className="text-[11px] text-faint">{study.live ? "PED-ANOVA" : "fANOVA"} · click to explore</span>} className="h-[380px]" bodyClassName="p-0">
       {imp.length === 0 ? (
         <Empty>Not enough completed trials.</Empty>
       ) : (
@@ -223,6 +224,53 @@ function ImportanceChart() {
   )
 }
 
+function yRange(medians: number[]) {
+  const lo = Math.min(...medians)
+  const hi = Math.max(...medians)
+  const pad = (hi - lo) * 0.3 || 1
+  // round the ends to a tidy step so the axis never shows raw floats
+  const step = 10 ** Math.floor(Math.log10((hi - lo + 2 * pad) / 2)) / 2
+  return { min: Math.floor((lo - pad) / step) * step, max: Math.ceil((hi + pad) / step) * step }
+}
+
+function SamplingProgress() {
+  const { study, objective } = useStudy()
+  const r = useMemo(() => rollingBands(study, objective), [study, objective])
+  const title = "Sampling progress"
+  if (!r) return <Card title={title} className="h-[340px]"><Empty>Needs at least 20 completed trials.</Empty></Card>
+  return (
+    <Card
+      title={title}
+      actions={<span className="text-[11px] text-faint">objective spread per {r.size} completed trials</span>}
+      className="h-[340px]"
+      bodyClassName="p-0"
+    >
+      <Chart
+        deps={[r]}
+        build={(c) => ({
+          grid: { left: 52, right: 16, top: 30, bottom: 28 },
+          legend: { top: 6, right: 12, textStyle: { color: c.muted, fontSize: 11 }, itemWidth: 14, itemHeight: 2, icon: "rect", data: ["median", "10–90%"] },
+          tooltip: {
+            trigger: "axis",
+            formatter: (ps: { dataIndex: number }[]) => {
+              const p = r.points[ps[0].dataIndex]
+              return `around trial #${p.x}<br/>median <b>${fmtNum(p.q50)}</b><br/>10% ${fmtNum(p.q10)} · 90% ${fmtNum(p.q90)}`
+            },
+          },
+          xAxis: axis(c, { type: "value", name: "trial", nameLocation: "middle", nameGap: 18, splitLine: { show: false }, min: "dataMin", max: "dataMax" }),
+          // the first (random) trials can be far worse than everything after; frame the trend
+          yAxis: axis(c, { type: "value", ...yRange(r.points.map((p) => p.q50)) }),
+          series: [
+            { name: "lo", type: "line", data: r.points.map((p) => [p.x, p.q10]), stack: "band", symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false }, silent: true },
+            { name: "10–90%", type: "line", data: r.points.map((p) => [p.x, p.q90 - p.q10]), stack: "band", symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { color: SERIES[objective % SERIES.length], opacity: 0.18 }, itemStyle: { color: SERIES[objective % SERIES.length], opacity: 0.4 }, silent: true },
+            { name: "median", type: "line", data: r.points.map((p) => [p.x, p.q50]), symbol: "circle", symbolSize: 4, lineStyle: { color: SERIES[objective % SERIES.length], width: 2 }, itemStyle: { color: SERIES[objective % SERIES.length] } },
+          ],
+        })}
+      />
+    </Card>
+  )
+}
+
 function LearningCurves() {
   const { study, matchingSet, isFiltered } = useStudy()
   // One line series per state, trials separated by nulls: draws thousands of
@@ -240,10 +288,10 @@ function LearningCurves() {
     }
     return any ? groups : null
   }, [study, matchingSet, isFiltered])
-  if (!series) return <Card title="Learning curves" className="h-[340px]"><Empty>This study reports no intermediate values.</Empty></Card>
+  if (!series) return <Card title="Intermediate values" className="h-[340px]"><Empty>This study reports no intermediate values.</Empty></Card>
   const order: TrialState[] = ["Pruned", "Complete", "Running", "Fail"]
   return (
-    <Card title="Learning curves" actions={<span className="text-[11px] text-faint">intermediate values · pruned vs completed</span>} className="h-[340px]" bodyClassName="p-0">
+    <Card title="Intermediate values" actions={<span className="text-[11px] text-faint">intermediate values · pruned vs completed</span>} className="h-[340px]" bodyClassName="p-0">
       <Chart
         deps={[series]}
         build={(c) => ({
@@ -407,9 +455,10 @@ export function Overview() {
           <ImportanceChart />
         </div>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <LearningCurves />
+          <SamplingProgress />
           <Timeline />
         </div>
+        {study.hasIntermediate && <LearningCurves />}
         <BestTrials />
       </div>
     </div>

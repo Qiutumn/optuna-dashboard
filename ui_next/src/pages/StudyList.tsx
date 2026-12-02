@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowUpRight, LayoutGrid, List, Search } from "lucide-r
 import { useMemo, useState } from "react"
 import { href } from "../app/router"
 import { Segmented, StateBar, Tag } from "../components/ui"
-import { studySummaries } from "../data/loader"
+import { useSummaries } from "../data/useSummaries"
 import { cx, fmtNum, fmtRelative } from "../lib/format"
 import type { StudySummary, TrialState } from "../types"
 
@@ -12,7 +12,7 @@ const counts = (s: StudySummary) =>
   Object.fromEntries(Object.entries(s.stateCounts).map(([k, v]) => [STATE_KEYS[k], v])) as Partial<Record<TrialState, number>>
 
 function Sparkline({ values, minimize }: { values: number[]; minimize: boolean }) {
-  if (values.length < 2) return <div className="h-8" />
+  if (values.length < 2) return null
   // ignore the first 10% (random start-up trials) when framing the trend
   const tail = values.slice(Math.floor(values.length * 0.1))
   const lo = Math.min(...tail)
@@ -56,13 +56,17 @@ function DirectionTags({ s }: { s: StudySummary }) {
 export function StudyList() {
   const [q, setQ] = useState("")
   const [view, setView] = useState<"grid" | "table">("grid")
+  const { summaries: studySummaries, loading, error } = useSummaries()
   const fuse = useMemo(
     () => new Fuse(studySummaries, { keys: ["name", "tags", "description", "objectiveNames"], threshold: 0.35, ignoreLocation: true }),
-    [],
+    [studySummaries],
   )
   const items = q.trim() ? fuse.search(q).map((r) => r.item) : [...studySummaries].sort((a, b) => b.lastActivity - a.lastActivity)
   const totalTrials = studySummaries.reduce((a, s) => a + s.nTrials, 0)
   const running = studySummaries.reduce((a, s) => a + (s.stateCounts.R ?? 0), 0)
+
+  if (error) return <div className="p-10 text-center text-bad">Could not load studies: {error}</div>
+  if (loading) return <div className="p-6 grid grid-cols-3 gap-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40" />)}</div>
 
   return (
     <div className="h-full overflow-y-auto">

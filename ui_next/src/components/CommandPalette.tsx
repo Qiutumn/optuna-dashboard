@@ -3,7 +3,7 @@ import { BarChart3, FlaskConical, Hash, LayoutDashboard, Moon, SlidersHorizontal
 import { useEffect, useState } from "react"
 import { navigate, type Tab } from "../app/router"
 import { setTheme, useThemeMode } from "../app/theme"
-import { studySummaries } from "../data/loader"
+import { useSummaries } from "../data/useSummaries"
 import { fmtNum } from "../lib/format"
 import type { Study } from "../types"
 
@@ -15,6 +15,7 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: typeof Table2 }[] = [
 ]
 
 export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpen: (o: boolean) => void; study: Study | null }) {
+  const { summaries: studySummaries } = useSummaries()
   const [search, setSearch] = useState("")
   const mode = useThemeMode()
 
