@@ -1,11 +1,10 @@
 import type { Direction, ParamDef, ParamValue, Study, StudySummary, Trial, TrialState } from "../types"
-import { finalizeStudy } from "./loader"
+import { finalizeStudy, presentState } from "./loader"
 
 /**
- * Adapter for the stock optuna-dashboard REST API (`/api/...`). Nothing on the
- * backend has to change: studies are fetched once, then refreshed
- * incrementally with `?after=<first unfinished trial>` so a poll only moves the
- * trials that can still change.
+ * Client for the project's own backend (`python -m optuna_dashboard._next`, API v2).
+ * A study is fetched once as compact rows; later polls send `epoch`/`version` and receive only
+ * the rows that changed since, including edits made to old, finished trials.
  */
 
 type Json = Record<string, any>
@@ -16,129 +15,67 @@ async function get(path: string): Promise<Json> {
   return r.json()
 }
 
-/** True when a real optuna-dashboard backend answers on `api/meta`. */
 let editingOn = false
-/** Started with --allow-trial-editing and optuna-trial-admin installed. */
+/** Backend started with --allow-trial-editing and optuna-trial-admin installed. */
 export const trialEditingAvailable = () => editingOn
 
+/** True when the v2 backend answers on `api/meta`. */
 export async function probeBackend(): Promise<boolean> {
   try {
     const r = await fetch("api/meta", { headers: { accept: "application/json" } })
     if (!r.ok) return false
     const j = await r.json()
     editingOn = !!j?.trial_editing_is_available
-    return typeof j === "object" && j !== null && "allow_unsafe" in j
+    return j?.api === 2
   } catch {
     return false
   }
 }
 
 const SHORT: Record<string, string> = { Complete: "C", Pruned: "P", Fail: "F", Running: "R", Waiting: "W" }
-const epoch = (iso: string | undefined | null) => (iso ? Date.parse(iso) / 1000 : null)
 
 export async function fetchSummaries(): Promise<StudySummary[]> {
-  const [list, stats] = await Promise.all([
-    get("api/studies"),
-    get("api/studies/stats").catch(() => ({ study_stats: [] })),
-  ])
-  const byId = new Map<number, Json>((stats.study_stats as Json[]).map((s) => [s.study_id, s]))
-  return (list.study_summaries as Json[]).map((s) => {
-    const st = byId.get(s.study_id)
+  const j = await get("api/v2/studies")
+  return (j.studies as Json[]).map((s) => {
     const directions = s.directions as Direction[]
     const stateCounts: Record<string, number> = {}
-    for (const [k, v] of Object.entries((st?.state_counts ?? {}) as Record<string, number>)) stateCounts[SHORT[k] ?? k] = v
-    const attrs = attrsToRecord(s.user_attrs)
+    for (const [k, v] of Object.entries(s.stateCounts as Record<string, number>)) stateCounts[SHORT[k] ?? k] = v
     return {
-      id: s.study_id,
-      name: s.study_name,
-      description: typeof attrs.description === "string" ? attrs.description : "",
+      id: s.id,
+      name: s.name,
+      description: typeof s.userAttrs?.description === "string" ? s.userAttrs.description : "",
       tags: [],
       directions,
       objectiveNames: directions.map((_, i) => (directions.length > 1 ? `objective ${i}` : "value")),
-      userAttrs: attrs,
-      nTrials: st?.n_trials ?? 0,
+      userAttrs: s.userAttrs ?? {},
+      nTrials: s.nTrials,
       nParams: 0,
       stateCounts,
-      best: directions.length === 1 ? (st?.best_value ?? null) : null,
+      best: directions.length === 1 ? s.best : null,
       spark: [],
       firstStart: 0,
-      lastActivity: epoch(st?.last_activity) ?? 0,
+      lastActivity: s.lastActivity,
     } satisfies StudySummary
   })
 }
 
-function attrsToRecord(list: { key: string; value: string }[] | undefined): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const { key, value } of list ?? []) {
-    const n = Number(value)
-    out[key] = value.trim() !== "" && Number.isFinite(n) ? n : value
-  }
-  return out
-}
+// [trial_id, number, state, start, end, values, params, user_attrs, intermediate]
+type Row = [number, number, string, number | null, number | null, (number | null)[] | null, ParamValue[], Record<string, unknown> | null, [number, number | null][] | null]
+const STATE: Record<string, TrialState> = { C: "Complete", P: "Pruned", F: "Fail", R: "Running", W: "Waiting" }
 
-function decodeChoice(c: { pytype: string; value: string }): string | number | boolean {
-  if (c.pytype.includes("bool")) return c.value === "True"
-  if (c.pytype.includes("int") || c.pytype.includes("float")) {
-    const n = Number(c.value)
-    return Number.isNaN(n) ? c.value : n
-  }
-  return c.value
-}
-
-function defFrom(name: string, d: Json): ParamDef {
-  if (d.type === "CategoricalDistribution") {
-    return { name, type: "categorical", choices: (d.choices as { pytype: string; value: string }[]).map(decodeChoice) }
-  }
+function toTrial(r: Row, now: number, nParams: number): Trial {
+  const params = r[6]
+  while (params.length < nParams) params.push(null)
   return {
-    name,
-    type: d.type === "IntDistribution" ? "int" : "float",
-    low: d.low,
-    high: d.high,
-    log: !!d.log,
-    step: d.step ?? null,
-  }
-}
-
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
-
-function convertTrial(t: Json, defs: ParamDef[], index: Map<string, number>): Trial {
-  const params: ParamValue[] = new Array(defs.length).fill(null)
-  for (const p of t.params as Json[]) {
-    let i = index.get(p.name)
-    const dist = p.distribution as Json
-    if (i === undefined) {
-      i = defs.length
-      defs.push(defFrom(p.name, dist))
-      index.set(p.name, i)
-      params.push(null)
-    }
-    const def = defs[i]
-    if (def.type === "categorical") {
-      const choices = (dist.choices as { pytype: string; value: string }[]).map(decodeChoice)
-      const v = choices[Math.round(p.param_internal_value)] ?? String(p.param_external_value)
-      // Distributions can differ per trial (e.g. edited trials): grow the def.
-      if (!def.choices.includes(v)) def.choices.push(v)
-      params[i] = v
-    } else {
-      const v = p.param_internal_value as number
-      if (v < def.low) def.low = v
-      if (v > def.high) def.high = v
-      params[i] = v
-    }
-  }
-  const state = t.state as TrialState
-  const start = epoch(t.datetime_start) ?? Date.now() / 1000
-  const end = epoch(t.datetime_complete)
-  return {
-    id: t.trial_id,
-    number: t.number,
-    state,
-    values: t.values ? (t.values as unknown[]).map(num) : null,
+    id: r[0],
+    number: r[1],
+    ...presentState(STATE[r[2]] ?? "Fail"),
+    start: r[3] ?? now, // queued trials have not started yet
+    end: r[4],
+    values: r[5],
     params,
-    intermediate: (t.intermediate_values as Json[]).map((x) => [x.step, num(x.value)] as [number, number | null]),
-    userAttrs: attrsToRecord(t.user_attrs),
-    start,
-    end,
+    userAttrs: r[7] ?? {},
+    intermediate: r[8] ?? [],
     worker: 0,
   }
 }
@@ -159,91 +96,73 @@ function assignWorkers(trials: Trial[]) {
   }
 }
 
-function detailBase(id: number, d: Json, defs: ParamDef[], importance: Study["importance"]) {
-  const directions = d.directions as Direction[]
-  const names: string[] = d.objective_names?.length
-    ? d.objective_names
-    : directions.map((_, i) => (directions.length > 1 ? `objective ${i}` : "value"))
-  const attrs = attrsToRecord(d.user_attrs)
-  return {
-    id,
-    name: d.name as string,
-    description: typeof attrs.description === "string" ? attrs.description : (d.note?.body ?? "").split("\n")[0] ?? "",
-    tags: [] as string[],
-    directions,
-    objectiveNames: names,
-    userAttrs: attrs,
-    params: defs,
-    importance,
-  }
+function build(w: Json, trials: Trial[], importance: Study["importance"]): Study {
+  const defs = w.params as ParamDef[]
+  assignWorkers(trials)
+  const study = finalizeStudy(
+    {
+      id: w.id,
+      name: w.name,
+      description: w.description ?? "",
+      tags: [],
+      directions: w.directions,
+      objectiveNames: w.objectiveNames,
+      userAttrs: w.userAttrs ?? {},
+      params: defs,
+      importance,
+    },
+    trials,
+    true,
+  )
+  study.sync = { epoch: w.epoch, version: w.version }
+  return study
+}
+
+export async function loadLiveStudy(id: number): Promise<Study> {
+  const w = await get(`api/v2/studies/${id}`)
+  const now = w.now as number
+  const trials = (w.rows as Row[]).map((r) => toTrial(r, now, w.params.length))
+  return build(w, trials, w.directions.map(() => []))
 }
 
 const importanceMemo = new Map<number, { nDone: number; value: Study["importance"] }>()
-
 export const forgetImportance = (id: number) => importanceMemo.delete(id)
 
 async function fetchImportance(id: number, nDone: number, nObj: number): Promise<Study["importance"]> {
   const memo = importanceMemo.get(id)
-  if (memo && (memo.nDone === nDone || (memo.value.length && nDone - memo.nDone < Math.max(5, memo.nDone * 0.05)))) {
+  if (memo && (memo.nDone === nDone || (memo.value.some((v) => v.length) && nDone - memo.nDone < Math.max(5, memo.nDone * 0.05)))) {
     return memo.value
   }
+  let value: Study["importance"]
   try {
-    const j = await get(`api/studies/${id}/param_importances`)
-    const value = (j.param_importances as Json[][]).map((list) =>
-      list.map((x) => [x.name, x.importance] as [string, number]).sort((a, b) => b[1] - a[1]),
-    )
-    importanceMemo.set(id, { nDone, value })
-    return value
+    value = (await get(`api/v2/studies/${id}/importance`)).importance as Study["importance"]
   } catch {
-    // too few completed trials, or the evaluator failed: show no importance
-    const value = Array.from({ length: nObj }, () => [] as [string, number][])
-    importanceMemo.set(id, { nDone, value })
-    return value
+    value = Array.from({ length: nObj }, () => [])
   }
+  importanceMemo.set(id, { nDone, value })
+  return value
 }
 
-export async function loadLiveStudy(id: number): Promise<Study> {
-  const d = await get(`api/studies/${id}`)
-  const defs: ParamDef[] = (d.union_search_space as Json[]).map((s) => defFrom(s.name, s.distribution))
-  const index = new Map(defs.map((p, i) => [p.name, i]))
-  const trials = (d.trials as Json[]).map((t) => convertTrial(t, defs, index))
-  assignWorkers(trials)
-  const base = detailBase(id, d, defs, [])
-  return finalizeStudy(base, trials, true)
-}
-
-/** Incremental refresh. Returns `prev` itself when nothing changed. */
+/** Catch up with the backend. Returns `prev` itself when nothing changed. */
 export async function refreshLiveStudy(prev: Study, full = false): Promise<Study> {
-  const firstOpen = prev.trials.findIndex((t) => t.state === "Running" || t.state === "Waiting")
-  const after = full ? 0 : firstOpen >= 0 ? firstOpen : prev.trials.length
-  const d = await get(`api/studies/${prev.id}?after=${after}`)
-  const defs = prev.params.map((p) => structuredClone(p))
-  for (const s of d.union_search_space as Json[]) {
-    if (!defs.some((p) => p.name === s.name)) defs.push(defFrom(s.name, s.distribution))
+  const sync = full || !prev.sync ? { epoch: -1, version: 0 } : prev.sync
+  const w = await get(`api/v2/studies/${prev.id}?epoch=${sync.epoch}&version=${sync.version}`)
+  const rows = w.rows as Row[]
+  const now = w.now as number
+  const nParams = (w.params as ParamDef[]).length
+
+  let trials: Trial[]
+  if (w.reset) {
+    trials = rows.map((r) => toTrial(r, now, nParams))
+  } else {
+    trials = prev.trials.slice()
+    for (const r of rows) trials[r[1]] = toTrial(r, now, nParams)
+    if (nParams !== prev.params.length) for (const t of trials) while (t.params.length < nParams) t.params.push(null)
   }
-  const index = new Map(defs.map((p, i) => [p.name, i]))
-  const fresh = (d.trials as Json[]).map((t) => convertTrial(t, defs, index))
-  const kept = full ? [] : prev.trials.slice(0, after)
-  const trials = [...kept, ...fresh]
-  const pad = (t: Trial) => (t.params.length < defs.length ? { ...t, params: [...t.params, ...new Array(defs.length - t.params.length).fill(null)] } : t)
-  const merged = defs.length === prev.params.length ? trials : trials.map(pad)
-
-  const nDone = merged.filter((t) => t.state === "Complete").length
+  const nDone = trials.reduce((n, t) => n + (t.state === "Complete" ? 1 : 0), 0)
   const importance = await fetchImportance(prev.id, nDone, prev.directions.length)
-
-  const unchanged =
-    !full &&
-    fresh.length === prev.trials.length - after &&
-    importance === prev.importance &&
-    fresh.every((t, k) => sameTrial(t, prev.trials[after + k])) &&
-    defs.length === prev.params.length
-  if (unchanged) return prev
-  assignWorkers(merged)
-  return finalizeStudy(detailBase(prev.id, d, defs, importance), merged, true)
-}
-
-function sameTrial(a: Trial, b: Trial | undefined): boolean {
-  return !!b && a.state === b.state && a.end === b.end && a.values?.join() === b.values?.join() && a.intermediate.length === b.intermediate.length
+  if (!w.reset && rows.length === 0 && importance === prev.importance) return prev
+  return build(w, trials, importance)
 }
 
 // ---- trial editing (needs the backend to run with --allow-trial-editing) ----

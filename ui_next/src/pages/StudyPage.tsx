@@ -50,7 +50,7 @@ export function StudyPage({ tab, trial, param }: { tab: Tab; trial: number | nul
             {Object.entries(study.userAttrs).map(([k, v]) => (
               <Tag key={k}>
                 <span className="text-faint mr-1">{k}</span>
-                {String(v)}
+                {typeof v === "object" ? JSON.stringify(v) : String(v)}
               </Tag>
             ))}
             <span className="text-faint text-xs ml-1">updated {fmtRelative(study.lastActivity)}</span>

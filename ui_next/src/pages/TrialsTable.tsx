@@ -6,7 +6,9 @@ import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
 import { QueryBar } from "../components/QueryBar"
 import { Button, StateDot } from "../components/ui"
+import { flattenAttrs } from "../lib/attrs"
 import { cx, fmtDuration, fmtNum, fmtParam } from "../lib/format"
+import { constantAttrs, constantParams } from "../lib/stats"
 import { PAGE_SIZE } from "../lib/trialSource"
 import type { ParamDef, Study, Trial } from "../types"
 
@@ -51,7 +53,7 @@ function ParamCell({ def, v }: { def: ParamDef; v: unknown }) {
   )
 }
 
-function buildColumns(study: Study, visibleParams: string[], visibleAttrs: string[], bestSet: Set<number>): Column[] {
+function buildColumns(study: Study, visibleParams: string[], visibleAttrs: string[], bestSet: Set<number>, numericAttrs: Set<string>): Column[] {
   const cols: Column[] = [
     {
       id: "number",
@@ -124,9 +126,13 @@ function buildColumns(study: Study, visibleParams: string[], visibleAttrs: strin
     cols.push({
       id: `attr:${k}`,
       label: k,
-      width: 110,
+      width: Math.max(110, k.length * 7.4 + 30),
       group: "User attribute",
-      render: (t) => <span className="text-muted truncate">{fmtParam(t.userAttrs[k])}</span>,
+      align: numericAttrs.has(k) ? "right" : undefined,
+      render: (t) => {
+        const v = flattenAttrs(t.userAttrs)[k]
+        return <span className={cx("truncate", v === null || v === undefined ? "text-faint" : "text-muted", typeof v === "number" && "num")}>{fmtParam(v)}</span>
+      },
     })
   }
   return cols
@@ -138,12 +144,14 @@ function ColumnPicker({
   setParams,
   attrs,
   setAttrs,
+  constant,
 }: {
   study: Study
   params: string[]
   setParams: (p: string[]) => void
   attrs: string[]
   setAttrs: (a: string[]) => void
+  constant: Set<string>
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
@@ -185,10 +193,10 @@ function ColumnPicker({
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search columns…" className="flex-1 bg-transparent outline-none text-[13px]" />
             </label>
             <div className="flex gap-1 mt-2">
-              <Button size="sm" onClick={() => setParams(study.params.map((p) => p.name))}>
+              <Button size="sm" onClick={() => { setParams(study.params.map((p) => p.name)); setAttrs(study.userAttrKeys) }}>
                 All params
               </Button>
-              <Button size="sm" onClick={() => setParams([])}>
+              <Button size="sm" onClick={() => { setParams([]); setAttrs([]) }}>
                 None
               </Button>
               <Button
@@ -196,6 +204,7 @@ function ColumnPicker({
                 onClick={() =>
                   setParams(
                     [...study.params]
+                      .filter((p) => !constant.has(p.name))
                       .sort((a, b) => (imp.get(b.name) ?? 0) - (imp.get(a.name) ?? 0))
                       .slice(0, 8)
                       .map((p) => p.name),
@@ -220,8 +229,8 @@ function ColumnPicker({
                       </span>
                     </span>
                   )}
-                  <span className={cx("text-[10px] uppercase tracking-wider text-faint w-14 text-right", !(x.kind === "param" && imp.has(x.name)) && "ml-auto")}>
-                    {x.type}
+                  <span className={cx("text-[10px] uppercase tracking-wider text-faint text-right", constant.has(x.name) ? "ml-auto" : "w-14", !(x.kind === "param" && imp.has(x.name)) && !constant.has(x.name) && "ml-auto")}>
+                    {constant.has(x.name) ? "constant" : x.type}
                   </span>
                 </label>
               )
@@ -240,15 +249,30 @@ function ColumnPicker({
  */
 export function TrialsTable({ selected }: { selected: number | null }) {
   const { study, source, query, sort, setSort, matching } = useStudy()
+  // Parameters / attributes that never vary carry no information: hidden until picked by hand.
+  const constParams = useMemo(() => constantParams(study), [study])
+  const constAttrs = useMemo(() => constantAttrs(study), [study])
   const defaultParams = useMemo(() => {
-    const imp = study.importance[0] ?? []
-    const top = imp.slice(0, 8).map(([n]) => n)
-    return top.length ? top : study.params.slice(0, 8).map((p) => p.name)
+    const imp = (study.importance[0] ?? []).map(([n]) => n).filter((n) => !constParams.has(n))
+    const rest = study.params.map((p) => p.name).filter((n) => !constParams.has(n) && !imp.includes(n))
+    return [...imp, ...rest].slice(0, 8)
+  }, [study, constParams])
+  const defaultAttrs = useMemo(() => study.userAttrKeys.filter((k) => !constAttrs.has(k)).slice(0, 6), [study, constAttrs])
+  // null = follow the defaults (they sharpen as importances arrive); an array = the user's choice
+  const [pickedParams, setParams] = useState<string[] | null>(null)
+  const [pickedAttrs, setAttrs] = useState<string[] | null>(null)
+  const params = pickedParams ?? defaultParams
+  const attrs = pickedAttrs ?? defaultAttrs
+  const numericAttrs = useMemo(() => {
+    const out = new Set<string>()
+    for (const k of study.userAttrKeys) {
+      const t = study.trials.find((x) => flattenAttrs(x.userAttrs)[k] != null)
+      if (t && typeof flattenAttrs(t.userAttrs)[k] === "number") out.add(k)
+    }
+    return out
   }, [study])
-  const [params, setParams] = useState<string[]>(defaultParams)
-  const [attrs, setAttrs] = useState<string[]>([])
   const bestSet = useMemo(() => new Set(study.bestTrials.map((t) => t.number)), [study])
-  const columns = useMemo(() => buildColumns(study, params, attrs, bestSet), [study, params, attrs, bestSet])
+  const columns = useMemo(() => buildColumns(study, params, attrs, bestSet, numericAttrs), [study, params, attrs, bestSet, numericAttrs])
   const totalWidth = columns.reduce((a, c) => a + c.width, 0)
 
   // ---- windowed page loading -------------------------------------------------
@@ -337,7 +361,7 @@ export function TrialsTable({ selected }: { selected: number | null }) {
         <div className="flex-1 min-w-0">
           <QueryBar />
         </div>
-        <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} />
+        <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} constant={new Set([...constParams, ...constAttrs])} />
       </div>
 
       <div className="flex-1 min-h-0 rounded-xl border border-line bg-surface overflow-hidden flex flex-col">

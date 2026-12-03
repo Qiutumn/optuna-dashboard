@@ -1,4 +1,5 @@
 import type { ParamDef, Study, Trial } from "../types"
+import { flattenAttrs } from "./attrs"
 
 /**
  * A tiny query language for trials, typed into the search box:
@@ -48,7 +49,11 @@ export function studyFields(study: Study): FieldInfo[] {
     })
   }
   for (const k of study.userAttrKeys) {
-    const sample = study.trials.find((t) => t.userAttrs[k] !== undefined)?.userAttrs[k]
+    let sample: unknown
+    for (const t of study.trials) {
+      sample = flattenAttrs(t.userAttrs)[k]
+      if (sample != null) break
+    }
     out.push({
       id: `attr:${k}`,
       label: k,
@@ -74,7 +79,7 @@ export function fieldValue(study: Study, t: Trial, field: string): number | stri
     return v === null || v === undefined ? null : typeof v === "boolean" ? String(v) : v
   }
   if (field.startsWith("attr:")) {
-    const v = t.userAttrs[field.slice(5)]
+    const v = flattenAttrs(t.userAttrs)[field.slice(5)]
     return v === undefined || v === null ? null : typeof v === "number" ? v : String(v)
   }
   return null
@@ -194,6 +199,6 @@ export function searchText(study: Study, t: Trial): string {
     const v = t.params[i]
     if (p.type === "categorical" && v !== null) parts.push(String(v))
   })
-  for (const v of Object.values(t.userAttrs)) if (typeof v === "string") parts.push(v)
+  for (const v of Object.values(flattenAttrs(t.userAttrs))) if (typeof v === "string") parts.push(v)
   return parts.join(" ").toLowerCase()
 }

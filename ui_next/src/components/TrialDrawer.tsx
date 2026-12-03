@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react"
 import { navigate } from "../app/router"
 import { trialEditingAvailable } from "../data/api"
 import { useStudy } from "../app/studyContext"
+import { flattenAttrs } from "../lib/attrs"
 import { cx, fmtDate, fmtDuration, fmtNum, fmtParam } from "../lib/format"
 import { objectiveHistogram, rankOf, similarTrials, topBands, unit } from "../lib/insights"
 import { objectiveValue } from "../lib/stats"
@@ -127,8 +128,8 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
           </div>
           <div className="rounded-lg bg-surface-2 p-3">
             <div className="text-[11px] text-faint">Duration</div>
-            <div className="num text-[16px]! font-semibold mt-0.5">{trial.end ? fmtDuration(trial.end - trial.start) : trial.state === "Waiting" ? "queued" : "running…"}</div>
-            <div className="text-[11px] text-muted mt-0.5">{fmtDate(trial.start)}</div>
+            <div className="num text-[16px]! font-semibold mt-0.5">{trial.end ? fmtDuration(trial.end - trial.start) : "running…"}</div>
+            <div className="text-[11px] text-muted mt-0.5">{trial.waiting ? "queued" : fmtDate(trial.start)}</div>
           </div>
         </div>
 
@@ -284,11 +285,11 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
           </section>
         )}
 
-        {Object.keys(trial.userAttrs).length > 0 && (
+        {Object.keys(flattenAttrs(trial.userAttrs)).length > 0 && (
           <section>
             <h3 className="text-[12px] font-semibold mb-2">User attributes</h3>
             <div className="rounded-lg border border-line divide-y divide-line">
-              {Object.entries(trial.userAttrs).map(([k, v]) => (
+              {Object.entries(flattenAttrs(trial.userAttrs)).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-3 min-h-8 px-3 py-1">
                   <span className="font-mono text-[12px] text-muted shrink-0">{k}</span>
                   <span className="num ml-auto text-right break-all">{fmtParam(v)}</span>

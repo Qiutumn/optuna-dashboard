@@ -304,3 +304,19 @@ def get_study_stats(storage: BaseStorage) -> dict[int, dict[str, Any]]:
             "best_value": best[0].values[0] if best else None,
         }
     return stats
+
+
+_stats_cache: dict[int, tuple[float, dict[int, dict[str, Any]]]] = {}
+_stats_lock = __import__("threading").Lock()
+STATS_TTL_SECONDS = 5.0
+
+
+def get_storage_stats_cached(storage: BaseStorage) -> dict[int, dict[str, Any]]:
+    """`get_study_stats` shared between requests for a few seconds (one query for all studies)."""
+    with _stats_lock:
+        hit = _stats_cache.get(id(storage))
+        if hit is not None and time.monotonic() - hit[0] < STATS_TTL_SECONDS:
+            return hit[1]
+        stats = get_study_stats(storage)
+        _stats_cache[id(storage)] = (time.monotonic(), stats)
+        return stats

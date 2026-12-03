@@ -19,10 +19,12 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
   const { study } = useStudy()
   const reload = useReload()
 
-  const [state, setState] = useState<TrialState>(trial.state)
+  // Waiting trials are shown as Running everywhere; editing needs the real state.
+  const realState: TrialState = trial.waiting ? "Waiting" : trial.state
+  const [state, setState] = useState<TrialState>(realState)
   const [values, setValues] = useState<string[]>(study.objectiveNames.map((_, i) => String(trial.values?.[i] ?? "")))
   const [params, setParams] = useState<string[]>(study.params.map((_, i) => (trial.params[i] === null ? "" : String(trial.params[i]))))
-  const [attrs, setAttrs] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(trial.userAttrs).map(([k, v]) => [k, String(v)])))
+  const [attrs, setAttrs] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(trial.userAttrs).map(([k, v]) => [k, typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)])))
   const [removed, setRemoved] = useState<Set<string>>(new Set())
   const [added, setAdded] = useState<{ key: string; value: string }[]>([])
   const [keepParams, setKeepParams] = useState(true)
@@ -59,7 +61,8 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
       else (patch.params ??= {})[def.name] = r.value as string | number | boolean
     })
     for (const [k, v] of Object.entries(attrs)) {
-      if (removed.has(k) || v === String(trial.userAttrs[k])) continue
+      const orig = trial.userAttrs[k]
+      if (removed.has(k) || (typeof orig === "object" && orig !== null) || v === String(orig)) continue
       const n = Number(v)
       ;(patch.user_attrs ??= {})[k] = v.trim() !== "" && Number.isFinite(n) && typeof trial.userAttrs[k] === "number" ? n : v
     }
@@ -71,13 +74,13 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
     }
     if (removed.size) patch.delete_user_attrs = [...removed]
     const valuesChanged = values.some((v, i) => v !== String(trial.values?.[i] ?? ""))
-    if (state !== trial.state || (valuesChanged && state === "Complete")) {
+    if (state !== realState || (valuesChanged && state === "Complete")) {
       if (state === "Complete") {
         const nums = values.map(Number)
         if (values.some((v) => v.trim() === "") || nums.some(Number.isNaN)) problems.push("values: enter a number for every objective")
         else patch.values = nums
       }
-      if (state !== trial.state) patch.state = state
+      if (state !== realState) patch.state = state
     }
     return { patch, problems }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,7 +137,7 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
               </label>
             ))}
           </div>
-          {state === "Waiting" && trial.state !== "Waiting" && (
+          {state === "Waiting" && realState !== "Waiting" && (
             <p className="text-[11px] text-faint mt-1.5">Waiting clears the values and finish time. Use “Reset” below to choose what else to keep.</p>
           )}
         </section>
@@ -181,7 +184,8 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
                 <input
                   className={cx(field, "w-36", removed.has(k) && "opacity-40")}
                   value={attrs[k]}
-                  disabled={removed.has(k)}
+                  disabled={removed.has(k) || (typeof trial.userAttrs[k] === "object" && trial.userAttrs[k] !== null)}
+                  title={typeof trial.userAttrs[k] === "object" ? "Nested value: read-only here (it can be deleted)" : undefined}
                   onChange={(e) => setAttrs((a) => ({ ...a, [k]: e.target.value }))}
                 />
                 <Button
@@ -237,7 +241,7 @@ export function TrialEditPanel({ trial, onDone }: { trial: Trial; onDone: () => 
                 <span className="text-[11px] text-faint">Clears the objective value of #{trial.number}.</span>
               </div>
             ) : (
-              <Button variant="outline" size="sm" disabled={busy || trial.state === "Waiting"} onClick={() => setConfirmReset(true)}>
+              <Button variant="outline" size="sm" disabled={busy || realState === "Waiting"} onClick={() => setConfirmReset(true)}>
                 <RotateCcw className="size-3.5" /> Reset to Waiting
               </Button>
             )}

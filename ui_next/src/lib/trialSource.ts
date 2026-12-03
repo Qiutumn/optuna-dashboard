@@ -43,7 +43,8 @@ export class TrialSource {
   }
 
   async page(q: TrialQuery, offset: number, limit = PAGE_SIZE, signal?: AbortSignal): Promise<TrialPage> {
-    await new Promise((r) => setTimeout(r, SIMULATED_LATENCY_MS * (0.6 + Math.random() * 0.8)))
+    // Only the offline demo fakes latency; with a backend the data is already local.
+    if (!this.study.live) await new Promise((r) => setTimeout(r, SIMULATED_LATENCY_MS * (0.6 + Math.random() * 0.8)))
     if (signal?.aborted) throw new DOMException("aborted", "AbortError")
     const idx = this.resolve(q)
     return { rows: idx.slice(offset, offset + limit), total: idx.length }

@@ -8,8 +8,15 @@ import { cx, fmtNum, fmtRelative } from "../lib/format"
 import type { StudySummary, TrialState } from "../types"
 
 const STATE_KEYS: Record<string, TrialState> = { C: "Complete", P: "Pruned", F: "Fail", R: "Running", W: "Waiting" }
-const counts = (s: StudySummary) =>
-  Object.fromEntries(Object.entries(s.stateCounts).map(([k, v]) => [STATE_KEYS[k], v])) as Partial<Record<TrialState, number>>
+// Waiting (queued) trials are presented as Running.
+const counts = (s: StudySummary) => {
+  const out: Partial<Record<TrialState, number>> = {}
+  for (const [k, v] of Object.entries(s.stateCounts)) {
+    const st = k === "W" ? "Running" : STATE_KEYS[k]
+    out[st] = (out[st] ?? 0) + v
+  }
+  return out
+}
 
 function Sparkline({ values, minimize }: { values: number[]; minimize: boolean }) {
   if (values.length < 2) return null
@@ -61,9 +68,9 @@ export function StudyList() {
     () => new Fuse(studySummaries, { keys: ["name", "tags", "description", "objectiveNames"], threshold: 0.35, ignoreLocation: true }),
     [studySummaries],
   )
-  const items = q.trim() ? fuse.search(q).map((r) => r.item) : [...studySummaries].sort((a, b) => b.lastActivity - a.lastActivity)
+  const items = q.trim() ? fuse.search(q).map((r) => r.item) : [...studySummaries].sort((a, b) => b.id - a.id)
   const totalTrials = studySummaries.reduce((a, s) => a + s.nTrials, 0)
-  const running = studySummaries.reduce((a, s) => a + (s.stateCounts.R ?? 0), 0)
+  const running = studySummaries.reduce((a, s) => a + (s.stateCounts.R ?? 0) + (s.stateCounts.W ?? 0), 0)
 
   if (error) return <div className="p-10 text-center text-bad">Could not load studies: {error}</div>
   if (loading) return <div className="p-6 grid grid-cols-3 gap-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40" />)}</div>
@@ -116,10 +123,10 @@ export function StudyList() {
                     </div>
                     <p className="text-muted text-xs mt-1 line-clamp-2 min-h-8">{s.description}</p>
                   </div>
-                  {(s.stateCounts.R ?? 0) > 0 && (
+                  {(s.stateCounts.R ?? 0) + (s.stateCounts.W ?? 0) > 0 && (
                     <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-run/15 text-run text-[11px] font-medium">
                       <span className="size-1.5 rounded-full bg-run pulse-dot" />
-                      {s.stateCounts.R} running
+                      {(s.stateCounts.R ?? 0) + (s.stateCounts.W ?? 0)} running
                     </span>
                   )}
                 </div>

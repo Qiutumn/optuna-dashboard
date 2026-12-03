@@ -1,4 +1,5 @@
 import type { Study, StudySummary, Trial, TrialState } from "../types"
+import { flattenAttrs } from "../lib/attrs"
 import { computeBestTrials } from "../lib/stats"
 import indexJson from "./index.json"
 
@@ -32,6 +33,11 @@ const STATE: Record<RawTrial["s"], TrialState> = {
   W: "Waiting",
 }
 
+/** Queued (Waiting) trials are shown as Running; `waiting` remembers the real state. */
+export function presentState(s: TrialState): { state: TrialState; waiting?: true } {
+  return s === "Waiting" ? { state: "Running", waiting: true } : { state: s }
+}
+
 const cache = new Map<number, Promise<Study>>()
 
 export function loadStudy(id: number): Promise<Study> {
@@ -57,7 +63,7 @@ export function finalizeStudy(
   let last = 0
   for (const t of trials) {
     stateCounts[t.state]++
-    for (const k in t.userAttrs) uaKeys.add(k)
+    for (const k in flattenAttrs(t.userAttrs)) uaKeys.add(k)
     if (t.intermediate.length) hasIntermediate = true
     if (t.start < first) first = t.start
     const e = t.end ?? t.start
@@ -83,7 +89,7 @@ export function finalizeStudy(
 function hydrate(raw: RawStudy): Study {
   const trials: Trial[] = raw.trials.map((t) => ({
     number: t.n,
-    state: STATE[t.s],
+    ...presentState(STATE[t.s]),
     values: t.v,
     params: t.p,
     intermediate: t.iv,

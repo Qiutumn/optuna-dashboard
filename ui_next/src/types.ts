@@ -18,6 +18,8 @@ export interface Trial {
   /** backend trial id (live backends only); needed for edits */
   id?: number
   number: number
+  /** Optuna's Waiting (queued) is presented as Running; this keeps the real state */
+  waiting?: boolean
   state: TrialState
   values: (number | null)[] | null
   /** aligned with Study.params; null when the parameter was not sampled */
@@ -59,4 +61,6 @@ export interface Study extends Omit<StudySummary, "spark" | "stateCounts" | "bes
   hasIntermediate: boolean
   /** true when served by a real Optuna backend (can be refreshed) */
   live: boolean
+  /** (epoch, version) of the data held; lets a live backend send only what changed */
+  sync?: { epoch: number; version: number }
 }

@@ -12,24 +12,43 @@ pnpm dev            # http://localhost:5173
 pnpm build          # static bundle in dist/ (works from any path)
 ```
 
-## Against a real Optuna backend
+## Backend
+
+The UI has its own backend, `optuna_dashboard/_next` (REST API v2), instead of the legacy
+`/api`. It reuses the project's fast RDB loader and caches but speaks a compact protocol:
 
 ```bash
-optuna-dashboard sqlite:///example.db --port 8080     # or any RDB storage
-cd ui_next
-OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev   # proxies /api to it
+pnpm build                                              # once; the backend serves ui_next/dist
+python -m optuna_dashboard._next sqlite:///example.db --port 8080 [--allow-trial-editing]
+# development with hot reload:
+OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the backend
 ```
 
-* Studies load once, then refresh every 4 s with `?after=<first unfinished trial>`,
-  so a poll only moves trials that can still change (every 15th poll re-reads all).
-* The UI keeps all trials of the open study in memory as compact arrays and
-  does filtering, sorting and paging locally; the backend is only asked for deltas.
-* Distributions that differ between trials (e.g. edited trials) are merged:
-  categorical choices and numeric bounds grow to cover every trial.
-* Optuna does not record which process ran a trial, so worker lanes in the
-  timeline are inferred by packing overlapping trials.
-* The built bundle (`pnpm build`) uses relative URLs, so serving `dist/` from the
-  same origin as the API works without the proxy.
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v2/studies` | list, newest (highest id) first, with counts/best from one aggregate query |
+| `GET /api/v2/studies/<id>?epoch=&version=` | trials as pre-encoded rows; only rows changed since `version` (an unknown `epoch` returns everything) |
+| `GET /api/v2/studies/<id>/importance` | parameter importances |
+| trial-admin routes | edit / reset trials, migrate categorical choices (`--allow-trial-editing`) |
+
+* A trial is one array `[id, number, state, start, end, values, params, user_attrs, intermediate]`.
+  `params` is aligned with the study's parameter list, and queued (Waiting) trials carry
+  their enqueued values. `user_attrs` is real nested JSON, not a stringified copy.
+* Rows are JSON-encoded once per change and cached, so a response is a string join; polls with
+  nothing new answer in ~1 ms. Measured on 10 000 trials x 14 params: 1.6 MB vs 3.2 MB gzipped
+  (3.8 MB vs 39 MB raw), repeat load 28 ms vs 1.8 s, idle poll 1 ms vs 470 ms.
+* The browser keeps the open study's trials in memory and filters/sorts/pages locally.
+* Without a backend (static `dist/`), the app falls back to the embedded demo studies.
+* Optuna does not record which process ran a trial, so worker lanes in the timeline are inferred.
+
+### Presentation rules
+
+* Queued (`Waiting`) trials are shown as **Running** everywhere; only the edit form shows the real state.
+* Parameters that never change are hidden from the trials table by default (the column picker
+  lists them as *constant*).
+* Nested `user_attrs` are flattened to dotted columns (`metrics.energy.kwh`), selectable in the
+  column picker and usable in queries (`metrics.purity>97`).
+* The study list is ordered by id, newest first.
 
 ### Editing trials
 
