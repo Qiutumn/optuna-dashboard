@@ -46,7 +46,7 @@ function Kpis() {
         <Stat label="Completed" value={`${Math.round((done / study.trials.length) * 100)}%`} sub={`${fmtNum(study.stateCounts.Pruned)} pruned · ${study.stateCounts.Fail} failed`} />
       </div>
       <div className="bg-surface p-4">
-        <Stat label="Throughput" value={`${fmtNum((study.trials.length / span) * 3600, 3)}/h`} sub={`over ${fmtDuration(span)}`} />
+        <Stat label="Throughput" value={span > 0 ? `${fmtNum((study.trials.length / span) * 3600, 3)}/h` : "—"} sub={span > 0 ? `over ${fmtDuration(span)}` : "no finished trials yet"} />
       </div>
       <div className="bg-surface p-4">
         <Stat label="Median duration" value={fmtDuration(p50)} sub="completed trials" />

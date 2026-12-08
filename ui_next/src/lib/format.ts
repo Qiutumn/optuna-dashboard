@@ -34,6 +34,7 @@ export const DEMO_NOW =
 export const clock = { live: false }
 
 export function fmtRelative(epochSec: number, now = clock.live ? Date.now() / 1000 : DEMO_NOW): string {
+  if (!epochSec) return "—"
   const d = now - epochSec
   if (d < 45) return "just now"
   if (d < 3600) return `${Math.round(d / 60)}m ago`

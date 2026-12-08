@@ -1,5 +1,4 @@
 import type { ParamDef, ParamValue, Study, Trial } from "../types"
-import { flattenAttrs } from "./attrs"
 
 export const sign = (d: string) => (d === "minimize" ? 1 : -1)
 
@@ -129,35 +128,26 @@ export function histogram(xs: number[], lo: number, hi: number, bins: number, lo
   return out
 }
 
-/** Parameters that hold one single value in every trial that has them (nothing to compare). */
+/**
+ * Parameters that hold one single value in every trial (nothing to compare). Needs at least
+ * two finished trials: in a study that only has queued trials every value is worth showing.
+ */
 export function constantParams(study: Study): Set<string> {
   const out = new Set<string>()
   study.params.forEach((def, i) => {
-    if (def.type === "categorical" && def.choices.length === 1) return void out.add(def.name)
     let first: ParamValue = null
     let seen = false
+    let finished = 0
     for (const t of study.trials) {
       const v = t.params[i]
       if (v === null || v === undefined) continue
+      if (t.state !== "Running") finished++
       if (!seen) {
         first = v
         seen = true
       } else if (v !== first) return
     }
-    if (seen) out.add(def.name)
+    if (finished >= 2) out.add(def.name)
   })
   return out
-}
-
-/** Same for flattened user attributes (dotted paths). */
-export function constantAttrs(study: Study): Set<string> {
-  const first = new Map<string, unknown>()
-  const varying = new Set<string>()
-  for (const t of study.trials) {
-    for (const [k, v] of Object.entries(flattenAttrs(t.userAttrs))) {
-      if (!first.has(k)) first.set(k, v)
-      else if (first.get(k) !== v) varying.add(k)
-    }
-  }
-  return new Set([...first.keys()].filter((k) => !varying.has(k)))
 }

@@ -107,3 +107,35 @@ def test_missing_study_is_404(storage: optuna.storages.RDBStorage) -> None:
 def test_meta_announces_api_version(storage: optuna.storages.RDBStorage) -> None:
     status, d = get(create_next_app(storage), "/api/meta")
     assert status == 200 and d["api"] == 2
+
+
+def test_study_with_only_waiting_trials_shows_their_params(
+    storage: optuna.storages.RDBStorage,
+) -> None:
+    study = optuna.create_study(storage=storage, study_name="queued")
+    study.enqueue_trial({"lr": 0.01, "layers": 3, "opt": "adam"})
+    study.enqueue_trial({"lr": 0.1, "layers": 4, "opt": "sgd", "dropout": True})
+    _, d = get(create_next_app(storage), "/api/v2/studies/1")
+
+    defs = {p["name"]: p for p in d["params"]}
+    assert set(defs) == {"lr", "layers", "opt", "dropout"}
+    assert defs["lr"]["type"] == "float" and (defs["lr"]["low"], defs["lr"]["high"]) == (0.01, 0.1)
+    assert defs["layers"]["type"] == "int"
+    assert defs["opt"]["choices"] == ["adam", "sgd"]
+    order = [p["name"] for p in d["params"]]
+    rows = {r[1]: dict(zip(order, r[6])) for r in d["rows"]}
+    assert rows[0] == {"lr": 0.01, "layers": 3, "opt": "adam"}
+    assert rows[1] == {"lr": 0.1, "layers": 4, "opt": "sgd", "dropout": True}
+
+
+def test_real_distribution_replaces_guessed_definition(
+    storage: optuna.storages.RDBStorage,
+) -> None:
+    study = optuna.create_study(storage=storage, study_name="mixed")
+    study.enqueue_trial({"x": 0.5})
+    study.optimize(lambda t: t.suggest_float("x", 0, 1), n_trials=1)  # runs the queued trial
+    study.enqueue_trial({"x": 0.25})
+    _, d = get(create_next_app(storage), "/api/v2/studies/1")
+    (x,) = d["params"]
+    assert (x["type"], x["low"], x["high"]) == ("float", 0, 1)
+    assert [r[6][0] for r in d["rows"]] == [0.5, 0.25]

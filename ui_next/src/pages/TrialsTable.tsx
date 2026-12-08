@@ -1,14 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
 import Fuse from "fuse.js"
-import { ArrowDown, ArrowUp, Columns3, Crown, Loader2, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronsLeftRight, ChevronsRightLeft, Columns3, Crown, Loader2, Search } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
 import { QueryBar } from "../components/QueryBar"
 import { Button, StateDot } from "../components/ui"
-import { flattenAttrs } from "../lib/attrs"
+import { type AttrNode, attrTree, getAttr, summarizeAttr } from "../lib/attrs"
 import { cx, fmtDuration, fmtNum, fmtParam } from "../lib/format"
-import { constantAttrs, constantParams } from "../lib/stats"
+import { constantParams } from "../lib/stats"
 import { PAGE_SIZE } from "../lib/trialSource"
 import type { ParamDef, Study, Trial } from "../types"
 
@@ -22,6 +22,11 @@ interface Column {
   sticky?: number // left offset when pinned
   group: "Trial" | "Objective" | "Parameter" | "User attribute"
   render: (t: Trial) => ReactNode
+  /** dictionary-valued attribute: can be split into one column per key */
+  expandable?: boolean
+  /** part of an expanded dictionary: can be folded back into it */
+  collapsible?: boolean
+  sortable?: boolean
 }
 
 /** Position of a value within a param's range, 0..1 (log-aware). */
@@ -53,7 +58,7 @@ function ParamCell({ def, v }: { def: ParamDef; v: unknown }) {
   )
 }
 
-function buildColumns(study: Study, visibleParams: string[], visibleAttrs: string[], bestSet: Set<number>, numericAttrs: Set<string>): Column[] {
+function buildColumns(study: Study, visibleParams: string[], visibleAttrs: string[], bestSet: Set<number>, nodes: Map<string, AttrNode>): Column[] {
   const cols: Column[] = [
     {
       id: "number",
@@ -123,15 +128,28 @@ function buildColumns(study: Study, visibleParams: string[], visibleAttrs: strin
     })
   }
   for (const k of visibleAttrs) {
+    const node = nodes.get(k)
+    if (!node) continue
+    const leafNumeric = node.numeric && !node.isObject
     cols.push({
       id: `attr:${k}`,
       label: k,
-      width: Math.max(110, k.length * 7.4 + 30),
+      width: Math.min(260, Math.max(node.isObject ? 180 : 110, k.length * 7.4 + (node.isObject || node.parent ? 52 : 30))),
       group: "User attribute",
-      align: numericAttrs.has(k) ? "right" : undefined,
+      align: leafNumeric ? "right" : undefined,
+      expandable: node.isObject,
+      collapsible: node.parent !== null,
+      sortable: !node.isObject,
       render: (t) => {
-        const v = flattenAttrs(t.userAttrs)[k]
-        return <span className={cx("truncate", v === null || v === undefined ? "text-faint" : "text-muted", typeof v === "number" && "num")}>{fmtParam(v)}</span>
+        const v = getAttr(t.userAttrs, node.segs)
+        if (v === undefined || v === null) return <span className="text-faint">—</span>
+        if (typeof v === "object")
+          return (
+            <span className="truncate text-muted font-mono text-[11.5px]" title={JSON.stringify(v, null, 2)}>
+              {summarizeAttr(v)}
+            </span>
+          )
+        return <span className={cx("truncate text-muted", typeof v === "number" && "num")}>{fmtParam(v)}</span>
       },
     })
   }
@@ -145,6 +163,7 @@ function ColumnPicker({
   attrs,
   setAttrs,
   constant,
+  tree,
 }: {
   study: Study
   params: string[]
@@ -152,6 +171,7 @@ function ColumnPicker({
   attrs: string[]
   setAttrs: (a: string[]) => void
   constant: Set<string>
+  tree: AttrNode[]
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
@@ -168,9 +188,9 @@ function ColumnPicker({
   const all = useMemo(
     () => [
       ...study.params.map((p) => ({ name: p.name, kind: "param" as const, type: p.type })),
-      ...study.userAttrKeys.map((k) => ({ name: k, kind: "attr" as const, type: "attr" })),
+      ...tree.map((n) => ({ name: n.path, kind: "attr" as const, type: n.isObject ? "object" : "attr", depth: n.depth })),
     ],
-    [study],
+    [study, tree],
   )
   const fuse = useMemo(() => new Fuse(all, { keys: ["name"], threshold: 0.4 }), [all])
   const list = q ? fuse.search(q).map((r) => r.item) : all
@@ -193,10 +213,10 @@ function ColumnPicker({
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search columns…" className="flex-1 bg-transparent outline-none text-[13px]" />
             </label>
             <div className="flex gap-1 mt-2">
-              <Button size="sm" onClick={() => { setParams(study.params.map((p) => p.name)); setAttrs(study.userAttrKeys) }}>
+              <Button size="sm" onClick={() => setParams(study.params.map((p) => p.name))}>
                 All params
               </Button>
-              <Button size="sm" onClick={() => { setParams([]); setAttrs([]) }}>
+              <Button size="sm" onClick={() => setParams([])}>
                 None
               </Button>
               <Button
@@ -214,14 +234,32 @@ function ColumnPicker({
                 Top 8 by importance
               </Button>
             </div>
+            {tree.length > 0 && (
+              <div className="flex items-center gap-1 mt-1">
+                <span className="text-[11px] text-faint px-1">User attrs</span>
+                <Button size="sm" title="One column per top-level attribute" onClick={() => setAttrs(tree.filter((n) => n.depth === 0 && !n.constant).map((n) => n.path))}>
+                  Collapsed
+                </Button>
+                <Button size="sm" title="One column per value, nested dictionaries fully expanded" onClick={() => setAttrs(tree.filter((n) => !n.isObject && !n.constant).map((n) => n.path))}>
+                  Expanded
+                </Button>
+                <Button size="sm" onClick={() => setAttrs([])}>
+                  None
+                </Button>
+              </div>
+            )}
           </div>
           <div className="max-h-80 overflow-y-auto p-1">
             {list.map((x) => {
               const on = x.kind === "param" ? params.includes(x.name) : attrs.includes(x.name)
               return (
-                <label key={`${x.kind}:${x.name}`} className="flex items-center gap-2 h-8 px-2 rounded-md hover:bg-surface-3 cursor-pointer">
+                <label
+                  key={`${x.kind}:${x.name}`}
+                  className="flex items-center gap-2 h-8 px-2 rounded-md hover:bg-surface-3 cursor-pointer"
+                  style={!q && "depth" in x && x.depth ? { paddingLeft: 8 + (x.depth as number) * 16 } : undefined}
+                >
                   <input type="checkbox" checked={on} onChange={() => toggle(x)} className="accent-[var(--color-accent)]" />
-                  <span className="font-mono text-[12px] truncate">{x.name}</span>
+                  <span className="font-mono text-[12px] truncate">{!q && "depth" in x && x.depth ? x.name.split(".").pop() : x.name}</span>
                   {x.kind === "param" && imp.has(x.name) && (
                     <span className="ml-auto flex items-center gap-1.5">
                       <span className="w-12 h-1 rounded bg-surface-3 overflow-hidden">
@@ -251,28 +289,39 @@ export function TrialsTable({ selected }: { selected: number | null }) {
   const { study, source, query, sort, setSort, matching } = useStudy()
   // Parameters / attributes that never vary carry no information: hidden until picked by hand.
   const constParams = useMemo(() => constantParams(study), [study])
-  const constAttrs = useMemo(() => constantAttrs(study), [study])
+  const tree = useMemo(() => attrTree(study.trials), [study])
+  const nodes = useMemo(() => new Map(tree.map((n) => [n.path, n])), [tree])
+  const constAttrs = useMemo(() => new Set(tree.filter((n) => n.constant).map((n) => n.path)), [tree])
   const defaultParams = useMemo(() => {
     const imp = (study.importance[0] ?? []).map(([n]) => n).filter((n) => !constParams.has(n))
     const rest = study.params.map((p) => p.name).filter((n) => !constParams.has(n) && !imp.includes(n))
     return [...imp, ...rest].slice(0, 8)
   }, [study, constParams])
-  const defaultAttrs = useMemo(() => study.userAttrKeys.filter((k) => !constAttrs.has(k)).slice(0, 6), [study, constAttrs])
+  // Attributes start collapsed: one column per top-level key; dictionaries expand on demand.
+  const defaultAttrs = useMemo(() => tree.filter((n) => n.depth === 0 && !n.constant).map((n) => n.path).slice(0, 6), [tree])
   // null = follow the defaults (they sharpen as importances arrive); an array = the user's choice
   const [pickedParams, setParams] = useState<string[] | null>(null)
   const [pickedAttrs, setAttrs] = useState<string[] | null>(null)
   const params = pickedParams ?? defaultParams
   const attrs = pickedAttrs ?? defaultAttrs
-  const numericAttrs = useMemo(() => {
-    const out = new Set<string>()
-    for (const k of study.userAttrKeys) {
-      const t = study.trials.find((x) => flattenAttrs(x.userAttrs)[k] != null)
-      if (t && typeof flattenAttrs(t.userAttrs)[k] === "number") out.add(k)
-    }
-    return out
-  }, [study])
+  /** Split a dictionary column into one column per key, in place. */
+  const expandAttr = (path: string) => {
+    const kids = nodes.get(path)?.children ?? []
+    const i = attrs.indexOf(path)
+    setAttrs([...attrs.slice(0, i), ...kids.filter((k) => !attrs.includes(k)), ...attrs.slice(i + 1)])
+  }
+  /** Fold a key column (and its siblings) back into the parent dictionary column. */
+  const collapseAttr = (path: string) => {
+    const parent = nodes.get(path)?.parent
+    if (!parent) return
+    const inside = (p: string) => p.startsWith(`${parent}.`)
+    const i = attrs.findIndex(inside)
+    const rest = attrs.filter((p) => !inside(p))
+    rest.splice(i, 0, parent)
+    setAttrs(rest)
+  }
   const bestSet = useMemo(() => new Set(study.bestTrials.map((t) => t.number)), [study])
-  const columns = useMemo(() => buildColumns(study, params, attrs, bestSet, numericAttrs), [study, params, attrs, bestSet, numericAttrs])
+  const columns = useMemo(() => buildColumns(study, params, attrs, bestSet, nodes), [study, params, attrs, bestSet, nodes])
   const totalWidth = columns.reduce((a, c) => a + c.width, 0)
 
   // ---- windowed page loading -------------------------------------------------
@@ -361,7 +410,7 @@ export function TrialsTable({ selected }: { selected: number | null }) {
         <div className="flex-1 min-w-0">
           <QueryBar />
         </div>
-        <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} constant={new Set([...constParams, ...constAttrs])} />
+        <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} constant={new Set([...constParams, ...constAttrs])} tree={tree} />
       </div>
 
       <div className="flex-1 min-h-0 rounded-xl border border-line bg-surface overflow-hidden flex flex-col">
@@ -370,23 +419,49 @@ export function TrialsTable({ selected }: { selected: number | null }) {
             {/* header */}
             <div className="sticky top-0 z-20 flex h-9 bg-surface-2 border-b border-line text-[11px] uppercase tracking-wider text-faint font-medium">
               {columns.map((c) => (
-                <button
+                <div
                   key={c.id}
-                  type="button"
-                  onClick={() => onSort(c.id)}
-                  title={`${c.label} · ${c.group} · click to sort`}
                   className={cx(
-                    "flex items-center gap-1 px-3 h-full hover:text-fg shrink-0 normal-case tracking-normal text-[11.5px]",
-                    c.align === "right" && "justify-end",
+                    "group/h flex items-center h-full shrink-0 normal-case tracking-normal text-[11.5px]",
                     c.sticky !== undefined && cx(stickyCls, "bg-surface-2"),
-                    c.group === "Objective" && "text-muted font-semibold",
-                    sort.field === c.id && "text-accent",
                   )}
                   style={{ width: c.width, left: c.sticky }}
                 >
-                  <span className={cx("truncate", c.group === "Parameter" && "font-mono")}>{c.label}</span>
-                  {sort.field === c.id && (sort.desc ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />)}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => c.sortable !== false && onSort(c.id)}
+                    title={`${c.label} · ${c.group}${c.sortable !== false ? " · click to sort" : ""}`}
+                    className={cx(
+                      "flex-1 min-w-0 flex items-center gap-1 px-3 h-full hover:text-fg",
+                      c.align === "right" && "justify-end",
+                      c.group === "Objective" && "text-muted font-semibold",
+                      sort.field === c.id && "text-accent",
+                    )}
+                  >
+                    <span className={cx("truncate", (c.group === "Parameter" || c.group === "User attribute") && "font-mono")}>{c.label}</span>
+                    {sort.field === c.id && (sort.desc ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />)}
+                  </button>
+                  {c.collapsible && (
+                    <button
+                      type="button"
+                      onClick={() => collapseAttr(c.id.slice(5))}
+                      title="Fold back into one column"
+                      className="mr-1 size-5 shrink-0 grid place-items-center rounded text-faint hover:text-fg hover:bg-surface-3"
+                    >
+                      <ChevronsRightLeft className="size-3" />
+                    </button>
+                  )}
+                  {c.expandable && (
+                    <button
+                      type="button"
+                      onClick={() => expandAttr(c.id.slice(5))}
+                      title="Expand: one column per key"
+                      className="mr-1 size-5 shrink-0 grid place-items-center rounded text-accent hover:bg-accent-soft"
+                    >
+                      <ChevronsLeftRight className="size-3" />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
             {/* body */}

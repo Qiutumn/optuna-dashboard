@@ -1,5 +1,5 @@
 import type { ParamDef, Study, Trial } from "../types"
-import { flattenAttrs } from "./attrs"
+import { flattenAttrs, getAttr, summarizeAttr } from "./attrs"
 
 /**
  * A tiny query language for trials, typed into the search box:
@@ -79,7 +79,14 @@ export function fieldValue(study: Study, t: Trial, field: string): number | stri
     return v === null || v === undefined ? null : typeof v === "boolean" ? String(v) : v
   }
   if (field.startsWith("attr:")) {
-    const v = flattenAttrs(t.userAttrs)[field.slice(5)]
+    const key = field.slice(5)
+    const flat = flattenAttrs(t.userAttrs)
+    if (!(key in flat)) {
+      // a dictionary (or a path absent in this trial)
+      const obj = getAttr(t.userAttrs, key.split("."))
+      return obj === undefined || obj === null ? null : summarizeAttr(obj)
+    }
+    const v = flat[key]
     return v === undefined || v === null ? null : typeof v === "number" ? v : String(v)
   }
   return null

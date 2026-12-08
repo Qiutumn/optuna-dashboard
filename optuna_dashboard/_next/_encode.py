@@ -71,10 +71,11 @@ def _clean(v: Any, depth: int = 0) -> Any:
 
 
 class _ParamDef:
-    __slots__ = ("name", "type", "low", "high", "log", "step", "choices")
+    __slots__ = ("name", "type", "low", "high", "log", "step", "choices", "inferred")
 
     def __init__(self, name: str, d: BaseDistribution) -> None:
         self.name = name
+        self.inferred = False
         self.choices: list[Any] = []
         self.low = self.high = 0.0
         self.log = False
@@ -89,6 +90,35 @@ class _ParamDef:
         if isinstance(d, (FloatDistribution, IntDistribution)):
             self.low, self.high, self.log, self.step = d.low, d.high, d.log, d.step
         self.merge(d)
+
+    @classmethod
+    def from_value(cls, name: str, v: Any) -> "_ParamDef":
+        """A provisional definition for a parameter only seen in an enqueued trial.
+
+        Enqueued values live in the trial's ``fixed_params`` system attribute and carry no
+        distribution until a worker samples them, so the type and range are guessed from the
+        values; the first real distribution replaces the guess.
+        """
+        d = cls.__new__(cls)
+        d.name, d.inferred, d.choices, d.log, d.step = name, True, [], False, None
+        d.low = d.high = 0.0
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            d.type = "categorical"
+        else:
+            d.type = "int" if isinstance(v, int) else "float"
+            d.low = d.high = v
+            d.step = 1 if d.type == "int" else None
+        d.merge_value(v)
+        return d
+
+    def merge_value(self, v: Any) -> None:
+        if self.type == "categorical":
+            if v not in self.choices:
+                self.choices.append(v)
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            if self.type == "int" and not float(v).is_integer():
+                self.type, self.step = "float", None
+            self.low, self.high = min(self.low, v), max(self.high, v)
 
     def merge(self, d: BaseDistribution) -> bool:
         """Widens the definition to cover ``d``. Returns True if it changed."""
@@ -146,23 +176,41 @@ class StudyEncoder:
             i = len(self._defs)
             self._params[name] = i
             self._defs.append(_ParamDef(name, d))
+        elif self._defs[i].inferred:
+            guess, real = self._defs[i], _ParamDef(name, d)
+            for c in guess.choices if real.type == "categorical" else ():
+                real.merge_value(c)
+            self._defs[i] = real
         else:
             self._defs[i].merge(d)
+        return i
+
+    def _slot_for_value(self, name: str, v: Any) -> int:
+        i = self._params.get(name)
+        if i is None:
+            i = len(self._defs)
+            self._params[name] = i
+            self._defs.append(_ParamDef.from_value(name, v))
+        elif self._defs[i].inferred:
+            self._defs[i].merge_value(v)
         return i
 
     def _encode(self, t: FrozenTrial) -> str:
         # Register parameters first so the aligned array is as long as the schema needs.
         for name, d in t.distributions.items():
             self._slot(name, d)
+        # Enqueued trials: the values are known before any distribution is stored.
+        fixed = (t.system_attrs.get("fixed_params") or {}) if not t.state.is_finished() else {}
+        for name, v in fixed.items():
+            if name not in t.distributions:
+                self._slot_for_value(name, v)
         params: list[Any] = [None] * len(self._defs)
         for name, v in t.params.items():
             params[self._params[name]] = _clean(v)
-        if t.state == TrialState.WAITING:
-            fixed = t.system_attrs.get("fixed_params") or {}
-            for name, v in fixed.items():
-                i = self._params.get(name)
-                if i is not None and params[i] is None:
-                    params[i] = _clean(v)
+        for name, v in fixed.items():
+            i = self._params[name]
+            if params[i] is None:
+                params[i] = _clean(v)
         while params and params[-1] is None:
             params.pop()
         inter = None

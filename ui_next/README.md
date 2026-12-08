@@ -33,7 +33,8 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the ba
 
 * A trial is one array `[id, number, state, start, end, values, params, user_attrs, intermediate]`.
   `params` is aligned with the study's parameter list, and queued (Waiting) trials carry
-  their enqueued values. `user_attrs` is real nested JSON, not a stringified copy.
+  their enqueued values, even in a study where nothing has run yet (the parameter's type is
+  inferred from the value until a real distribution appears). `user_attrs` is real nested JSON, not a stringified copy.
 * Rows are JSON-encoded once per change and cached, so a response is a string join; polls with
   nothing new answer in ~1 ms. Measured on 10 000 trials x 14 params: 1.6 MB vs 3.2 MB gzipped
   (3.8 MB vs 39 MB raw), repeat load 28 ms vs 1.8 s, idle poll 1 ms vs 470 ms.
@@ -45,10 +46,15 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the ba
 
 * Queued (`Waiting`) trials are shown as **Running** everywhere; only the edit form shows the real state.
 * Parameters that never change are hidden from the trials table by default (the column picker
-  lists them as *constant*).
-* Nested `user_attrs` are flattened to dotted columns (`metrics.energy.kwh`), selectable in the
-  column picker and usable in queries (`metrics.purity>97`).
-* The study list is ordered by id, newest first.
+  lists them as *constant*). This needs at least two finished trials, so a queued-only study
+  shows all of its parameters.
+* A nested `user_attrs` dict starts as one column with a compact summary (`{loss: 0.1, acc: …}`).
+  The ⟷ button in its header splits it into one column per key, level by level; ⟵⟶ folds the
+  keys back. The column picker shows the attrs as a tree and has *Collapsed / Expanded / None*
+  presets. Dotted paths work in queries (`eval.valid.loss<0.5`).
+* The study list is ordered by id, newest first. It can be sorted by id, trials, running,
+  completed, best value, last update or name, and the search box accepts filters such as
+  `id>10`, `id:3..8`, `trials>=100`, `running>0`, `failed=0`, `best<0.1`, mixed with free text.
 
 ### Editing trials
 
