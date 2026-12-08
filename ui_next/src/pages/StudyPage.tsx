@@ -1,3 +1,4 @@
+import { BreakableName } from "../components/BreakableName"
 import { LayoutDashboard, SlidersHorizontal, Table2, Waypoints } from "lucide-react"
 import { useEffect } from "react"
 import { navigate, type Tab } from "../app/router"
@@ -39,7 +40,9 @@ export function StudyPage({ tab, trial, param }: { tab: Tab; trial: number | nul
     <div className="h-full flex flex-col">
       <div className="shrink-0 border-b border-line bg-surface">
         <div className="px-4 pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-[17px] font-semibold tracking-tight">{study.name}</h1>
+          <h1 title={study.name} className="min-w-0 text-[17px] font-semibold tracking-tight leading-snug [overflow-wrap:anywhere]">
+            <BreakableName name={study.name} />
+          </h1>
           {study.stateCounts.Running > 0 && (
             <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-run/15 text-run text-[11px] font-medium">
               <span className="size-1.5 rounded-full bg-run pulse-dot" /> live

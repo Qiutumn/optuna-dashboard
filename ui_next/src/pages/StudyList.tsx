@@ -2,6 +2,7 @@ import Fuse from "fuse.js"
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, LayoutGrid, List, Search } from "lucide-react"
 import { useMemo, useState } from "react"
 import { href } from "../app/router"
+import { BreakableName } from "../components/BreakableName"
 import { Segmented, StateBar, Tag } from "../components/ui"
 import { useSummaries } from "../data/useSummaries"
 import { cx, fmtNum, fmtRelative } from "../lib/format"
@@ -51,7 +52,7 @@ function DirectionTags({ s }: { s: StudySummary }) {
   return (
     <div className="flex flex-wrap gap-1">
       {s.directions.map((d, i) => (
-        <span key={i} className="inline-flex items-center gap-0.5 h-5 px-1.5 rounded bg-surface-3 text-[11px] text-muted font-mono">
+        <span key={i} className="inline-flex items-center gap-0.5 h-5 px-1.5 rounded bg-surface-3 text-[11px] text-muted font-mono whitespace-nowrap">
           {d === "minimize" ? <ArrowDownRight className="size-3" /> : <ArrowUpRight className="size-3" />}
           {s.objectiveNames[i]}
         </span>
@@ -205,15 +206,15 @@ export function StudyList() {
               <span className="text-run">{running} running</span>
             </p>
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <label className="relative">
+          <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full">
+            <label className="relative max-sm:w-full">
               <Search className="size-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search, or filter: id>10 trials>=100 running>0"
                 title="Fuzzy text plus filters: id, trials, running, complete, fail, pruned, best with < <= > >= = or a range like id:3..8"
-                className="h-9 w-80 pl-8 pr-3 rounded-md bg-surface border border-line focus:border-accent outline-none placeholder:text-faint"
+                className="h-9 w-80 max-sm:w-full pl-8 pr-3 rounded-md bg-surface border border-line focus:border-accent outline-none placeholder:text-faint"
               />
             </label>
             <label className="flex items-center gap-1 h-9 pl-2.5 pr-1 rounded-md bg-surface border border-line text-[13px]">
@@ -261,10 +262,12 @@ export function StudyList() {
                 className="group rounded-xl border border-line bg-surface p-4 hover:border-accent/60 hover:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-accent)_10%,transparent)] transition-all"
               >
                 <div className="flex items-start gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-faint num">#{s.id}</span>
-                      <h2 className="font-semibold truncate group-hover:text-accent transition-colors">{s.name}</h2>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-faint num shrink-0">#{s.id}</span>
+                      <h2 title={s.name} className="min-w-0 font-semibold leading-snug [overflow-wrap:anywhere] group-hover:text-accent transition-colors">
+                        <BreakableName name={s.name} />
+                      </h2>
                     </div>
                     <p className="text-muted text-xs mt-1 line-clamp-2 min-h-8">{s.description}</p>
                   </div>
@@ -311,13 +314,13 @@ export function StudyList() {
               <thead className="text-[11px] uppercase tracking-wider text-faint bg-surface-2">
                 <tr className="[&>th]:text-left [&>th]:font-medium [&>th]:px-3 [&>th]:h-9">
                   <th className="w-16"><SortHeader k="id" label="ID" sort={sort} setSort={setSort} /></th>
-                  <th><SortHeader k="name" label="Name" sort={sort} setSort={setSort} /></th>
+                  <th className="w-[36%]"><SortHeader k="name" label="Name" sort={sort} setSort={setSort} /></th>
                   <th>Objectives</th>
                   <th className="w-36">Progress</th>
                   <th className="text-right!"><SortHeader k="running" label="Running" sort={sort} setSort={setSort} right /></th>
                   <th className="text-right!"><SortHeader k="trials" label="Trials" sort={sort} setSort={setSort} right /></th>
                   <th className="text-right!"><SortHeader k="best" label="Best" sort={sort} setSort={setSort} right /></th>
-                  <th className="w-32">Trend</th>
+                  <th className="w-28">Trend</th>
                   <th><SortHeader k="updated" label="Updated" sort={sort} setSort={setSort} /></th>
                 </tr>
               </thead>
@@ -332,7 +335,9 @@ export function StudyList() {
                   >
                     <td className="num text-faint">{s.id}</td>
                     <td>
-                      <div className="font-medium">{s.name}</div>
+                      <div title={s.name} className="font-medium leading-snug py-1.5 min-w-56 [overflow-wrap:anywhere]">
+                        <BreakableName name={s.name} />
+                      </div>
                     </td>
                     <td>
                       <DirectionTags s={s} />

@@ -2,6 +2,7 @@ import { ChevronRight, Command, Moon, Search, Sun } from "lucide-react"
 import type { ReactNode } from "react"
 import { href } from "../app/router"
 import { setTheme, useThemeMode } from "../app/theme"
+import { cx } from "../lib/format"
 import { Kbd } from "./ui"
 
 export function Logo() {
@@ -40,14 +41,14 @@ export function Shell({
         </a>
         <nav className="flex items-center gap-1 min-w-0 text-[13px]">
           {crumbs.map((c, i) => (
-            <span key={i} className="flex items-center gap-1 min-w-0">
+            <span key={i} className={cx("flex items-center gap-1", i === crumbs.length - 1 ? "min-w-0" : "shrink-0")}>
               <ChevronRight className="size-3.5 text-faint shrink-0" />
               {c.href ? (
-                <a href={c.href} className="text-muted hover:text-fg truncate">
+                <a href={c.href} title={typeof c.label === "string" ? c.label : undefined} className="text-muted hover:text-fg truncate">
                   {c.label}
                 </a>
               ) : (
-                <span className="font-medium truncate">{c.label}</span>
+                <span title={typeof c.label === "string" ? c.label : undefined} className="font-medium truncate">{c.label}</span>
               )}
             </span>
           ))}

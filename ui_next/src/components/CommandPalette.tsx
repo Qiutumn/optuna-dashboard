@@ -1,3 +1,4 @@
+import { BreakableName } from "./BreakableName"
 import { Command } from "cmdk"
 import { BarChart3, FlaskConical, Hash, LayoutDashboard, Moon, SlidersHorizontal, Table2, Waypoints } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -45,7 +46,7 @@ export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpe
   const trialHit = study && trialNo ? study.trials.find((t) => t.number === Number(trialNo[1])) : undefined
 
   const itemCls =
-    "flex items-center gap-2.5 h-9 px-3 rounded-md text-[13px] cursor-pointer text-fg [&_svg]:size-4 [&_svg]:text-muted"
+    "flex items-center gap-2.5 min-h-9 py-1.5 px-3 rounded-md text-[13px] leading-snug cursor-pointer text-fg [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted"
   const groupCls =
     "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint"
 
@@ -119,8 +120,10 @@ export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpe
                 onSelect={() => go(() => navigate({ page: "study", studyId: s.id, tab: "overview", trial: null, param: null }))}
               >
                 {s.directions.length > 1 ? <Waypoints /> : <FlaskConical />}
-                {s.name}
-                <span className="ml-auto text-faint num">{fmtNum(s.nTrials)} trials</span>
+                <span title={s.name} className="min-w-0 [overflow-wrap:anywhere]">
+                  <BreakableName name={s.name} />
+                </span>
+                <span className="ml-auto shrink-0 pl-2 text-faint num whitespace-nowrap">{fmtNum(s.nTrials)} trials</span>
               </Command.Item>
             ))}
           </Command.Group>
