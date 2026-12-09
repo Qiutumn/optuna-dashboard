@@ -311,6 +311,14 @@ export class FetchAPIClient extends APIClient {
     await this.handleResponse<void>(res)
   }
 
+  deleteTrial = async (trialId: number): Promise<void> => {
+    const res = await fetch(`${this.baseURL}/api/trials/${trialId}`, {
+      method: "DELETE",
+      headers: JSON_HEADERS,
+    })
+    await this.handleResponse<void>(res)
+  }
+
   patchTrial = async (trialId: number, patch: TrialPatch): Promise<void> => {
     const res = await fetch(`${this.baseURL}/api/trials/${trialId}`, {
       method: "PATCH",

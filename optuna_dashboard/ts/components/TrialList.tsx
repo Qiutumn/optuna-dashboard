@@ -124,7 +124,15 @@ export const TrialListDetail: FC<{
   directions: Optuna.StudyDirection[]
   metricNames: string[]
   formWidgets?: FormWidgets
-}> = ({ trial, isBestTrial, directions, metricNames, formWidgets }) => {
+  isLastTrial?: boolean
+}> = ({
+  trial,
+  isBestTrial,
+  directions,
+  metricNames,
+  formWidgets,
+  isLastTrial = false,
+}) => {
   const theme = useTheme()
   const action = actionCreator()
   const artifactEnabled = useArtifactIsAvailable()
@@ -336,6 +344,7 @@ export const TrialListDetail: FC<{
           trial={trial}
           directions={directions}
           metricNames={metricNames}
+          isLastTrial={isLastTrial}
         />
       </Box>
       <Typography
@@ -459,6 +468,10 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
     return trialsBeforeStateFilter.filter((t) => !excludedSet.has(t.state))
   }, [llmFilteredTrials, allTrials, excludedStates])
   const isBestTrial = useIsBestTrial(studyDetail)
+  const lastTrialNumber = useMemo(
+    () => Math.max(-1, ...(studyDetail?.trials ?? []).map((t) => t.number)),
+    [studyDetail?.trials]
+  )
   const [onlyBestTrial, setOnlyBestTrial] = useState<boolean>(
     () => query.get("best") === "true"
   )
@@ -802,6 +815,7 @@ export const TrialList: FC<{ studyDetail: StudyDetail | null }> = ({
                     directions={studyDetail?.directions || []}
                     metricNames={studyDetail?.metric_names || []}
                     formWidgets={studyDetail?.form_widgets}
+                    isLastTrial={t.number === lastTrialNumber}
                   />
                 ))}
           </Box>

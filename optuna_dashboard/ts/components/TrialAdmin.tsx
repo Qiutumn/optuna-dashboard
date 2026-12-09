@@ -14,6 +14,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
@@ -43,7 +44,7 @@ import { useTrialEditingIsAvailable } from "../hooks/useAPIMeta"
 import { monoFontFamily } from "../theme"
 import { Trial } from "../types/optuna"
 
-type DialogKind = "edit" | "reset" | "migrate" | "history"
+type DialogKind = "edit" | "reset" | "migrate" | "history" | "delete"
 
 const LIVE_WORKER_NOTE =
   "Optuna workers that are already running keep finished trials in a cache, so they " +
@@ -150,7 +151,8 @@ export const TrialAdminMenu: FC<{
   trial: Trial
   directions: Optuna.StudyDirection[]
   metricNames: string[]
-}> = ({ trial, directions, metricNames }) => {
+  isLastTrial?: boolean
+}> = ({ trial, directions, metricNames, isLastTrial = false }) => {
   const available = useTrialEditingIsAvailable()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [open, setOpen] = useState<DialogKind | null>(null)
@@ -195,6 +197,14 @@ export const TrialAdminMenu: FC<{
           Change categorical choices…
         </MenuItem>
         <MenuItem onClick={choose("history")}>Edit history</MenuItem>
+        <Divider />
+        <MenuItem
+          onClick={choose("delete")}
+          disabled={!isLastTrial}
+          sx={{ color: isLastTrial ? "error.main" : undefined }}
+        >
+          {isLastTrial ? "Delete trial…" : "Delete (last trial only)"}
+        </MenuItem>
       </Menu>
       {open === "edit" && (
         <EditTrialDialog
@@ -208,6 +218,7 @@ export const TrialAdminMenu: FC<{
       {open === "migrate" && (
         <MigrateChoicesDialog trial={trial} onClose={close} />
       )}
+      {open === "delete" && <DeleteTrialDialog trial={trial} onClose={close} />}
       {open === "history" && (
         <TrialHistoryDialog trial={trial} onClose={close} />
       )}
@@ -649,6 +660,64 @@ const ResetTrialDialog: FC<{ trial: Trial; onClose: () => void }> = ({
           startIcon={running ? <CircularProgress size={16} /> : undefined}
         >
           Reset to Waiting
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------- delete
+
+const DeleteTrialDialog: FC<{ trial: Trial; onClose: () => void }> = ({
+  trial,
+  onClose,
+}) => {
+  const { apiClient } = useAPIClient()
+  const { run, running } = useRunEdit(trial.study_id)
+
+  const remove = async () => {
+    const ok = await run(
+      () => apiClient.deleteTrial(trial.trial_id),
+      `Trial ${trial.number} was deleted.`
+    )
+    if (ok) onClose()
+  }
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Delete trial {trial.number}</DialogTitle>
+      <DialogContent>
+        <Typography gutterBottom>
+          This permanently removes the trial, with its parameters, values,
+          intermediate values and attributes, from the database. It cannot be
+          undone.
+        </Typography>
+        <Alert severity="info" sx={{ marginTop: 1 }}>
+          Only the last trial can be deleted, so trial numbers stay contiguous.
+          The next trial will reuse number {trial.number}. Artifact files are
+          not deleted.
+        </Alert>
+        {trial.state === "Running" && (
+          <Alert severity="warning" sx={{ marginTop: 1 }}>
+            Only delete a Running trial if its worker has stopped.
+          </Alert>
+        )}
+        {trial.state !== "Running" && trial.state !== "Waiting" && (
+          <Alert severity="info" sx={{ marginTop: 1 }}>
+            {LIVE_WORKER_NOTE}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button
+          variant="contained"
+          color="error"
+          onClick={remove}
+          disabled={running}
+          startIcon={running ? <CircularProgress size={16} /> : undefined}
+        >
+          Delete trial
         </Button>
       </DialogActions>
     </Dialog>

@@ -213,6 +213,21 @@ def register_trial_admin_route(
 
         return handle(run)
 
+    @app.delete("/api/trials/<trial_id:int>")
+    @json_api_view
+    def delete_trial(trial_id: int) -> dict[str, Any]:
+        """Permanently deletes a trial. Only the last trial of a study can be deleted."""
+
+        def run() -> dict[str, Any]:
+            editor = get_editor()
+            study_id = study_id_of(editor, trial_id)
+            editor.delete_trial(trial_id)
+            forget(study_id)
+            response.status = 204
+            return {}
+
+        return handle(run)
+
     @app.post("/api/studies/<study_id:int>/migrate-categorical")
     @json_api_view
     def migrate_categorical(study_id: int) -> dict[str, Any]:

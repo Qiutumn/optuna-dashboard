@@ -311,6 +311,9 @@ export abstract class APIClient {
   getTrialHistory(_trialId: number): Promise<TrialHistoryEntry[]> {
     return Promise.reject(new Error("Trial editing is not supported."))
   }
+  deleteTrial(_trialId: number): Promise<void> {
+    return Promise.reject(new Error("Trial editing is not supported."))
+  }
   /* eslint-enable @typescript-eslint/no-unused-vars */
 
   abstract getMetaInfo(): Promise<APIMeta>

@@ -243,3 +243,24 @@ def test_allow_trial_editing_config(cli: bool | None, toml: bool | None, expecte
     args = argparse.Namespace(allow_trial_editing=cli)
     toml_config = {"optuna_dashboard": {"allow_trial_editing": toml}} if toml is not None else None
     assert DashboardConfig.build_from_sources(args, toml_config).allow_trial_editing is expected
+
+
+def test_delete_last_trial(storage: optuna.storages.RDBStorage) -> None:
+    app = create_app(storage, allow_trial_editing=True)
+    status, body = call(app, f"/api/trials/{tid(storage, 1)}", "DELETE")
+    assert status == 400 and "last" in body["reason"]
+    assert len(trials(storage)) == 4
+
+    status, _ = call(app, f"/api/trials/{tid(storage, 3)}", "DELETE")
+    assert status == 204
+    assert [t.number for t in trials(storage)] == [0, 1, 2]
+
+    status, _ = call(app, "/api/trials/9999", "DELETE")
+    assert status == 404
+
+
+def test_delete_trial_disabled(storage: optuna.storages.RDBStorage) -> None:
+    app = create_app(storage)
+    status, _ = call(app, f"/api/trials/{tid(storage, 3)}", "DELETE")
+    assert status == 403
+    assert len(trials(storage)) == 4
