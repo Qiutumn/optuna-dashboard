@@ -19,7 +19,7 @@ The UI has its own backend, `optuna_dashboard/_next` (REST API v2), instead of t
 
 ```bash
 pnpm build                                              # once; the backend serves ui_next/dist
-python -m optuna_dashboard._next sqlite:///example.db --port 8080 [--allow-trial-editing]
+python -m optuna_dashboard._next sqlite:///example.db --port 8080 [--allow-trial-editing] [--config dashboard.toml]
 # development with hot reload:
 OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the backend
 ```
@@ -55,6 +55,33 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the ba
 * The study list is ordered by id, newest first. It can be sorted by id, trials, running,
   completed, best value, last update or name, and the search box accepts filters such as
   `id>10`, `id:3..8`, `trials>=100`, `running>0`, `failed=0`, `best<0.1`, mixed with free text.
+
+### Pinning, highlighting and hiding studies
+
+Shared rules live in the `[studies]` table of the file given with `--config` (the same file may
+hold `[optuna_dashboard] storage = "..."`, so the storage argument can be left out). The file is
+re-read when it changes; mistakes are reported in the UI's *Rules* panel and the last good rules
+stay in force.
+
+```toml
+[studies]
+pin  = ["reactor-yield", "#12"]            # shown first
+hide = ["*test", "tmp_*", "re:^scratch[-_]"]
+
+[studies.highlight]                        # pattern = accent | green | amber | red | violet | cyan
+"prod-*" = "green"
+"#3"     = "amber"
+```
+
+A pattern is a name glob (`*`, `?`, `[abc]`, case-insensitive), `#<id>`, or `re:<regex>`
+(case-insensitive, matched anywhere in the name).
+
+In the browser, every study card / row has pin, highlight and hide buttons, and the *Rules*
+panel takes extra hide patterns with a live match count. These choices are kept in this browser
+(localStorage) and win over the file for that study; *Copy as TOML* turns the combined state
+into a `[studies]` table to paste into the shared file. Hidden studies are left out of the list,
+the totals and the command palette (unless searched for by name); *N hidden* in the header or
+*Show hidden* in the panel brings them back, dimmed.
 
 ### Editing trials
 

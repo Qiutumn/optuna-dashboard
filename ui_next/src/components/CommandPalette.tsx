@@ -1,7 +1,8 @@
+import { markStudy, useStudyPrefs } from "../data/studyPrefs"
 import { BreakableName } from "./BreakableName"
 import { Command } from "cmdk"
 import { BarChart3, FlaskConical, Hash, LayoutDashboard, Moon, SlidersHorizontal, Table2, Waypoints } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { navigate, type Tab } from "../app/router"
 import { setTheme, useThemeMode } from "../app/theme"
 import { useSummaries } from "../data/useSummaries"
@@ -16,8 +17,18 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: typeof Table2 }[] = [
 ]
 
 export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpen: (o: boolean) => void; study: Study | null }) {
-  const { summaries: studySummaries } = useSummaries()
+  const { summaries: allSummaries, rules } = useSummaries()
   const [search, setSearch] = useState("")
+  const prefs = useStudyPrefs()
+  // Hidden studies stay out of the palette unless searched for by name; pinned ones come first.
+  const studySummaries = useMemo(() => {
+    const marked = allSummaries.map((s) => [s, markStudy(s, rules, prefs)] as const)
+    const q = search.trim().toLowerCase()
+    return marked
+      .filter(([s, m]) => !m.hidden || (q.length >= 3 && s.name.toLowerCase().includes(q)))
+      .sort(([, a], [, b]) => Number(b.pinned) - Number(a.pinned))
+      .map(([s]) => s)
+  }, [allSummaries, rules, prefs, search])
   const mode = useThemeMode()
 
   useEffect(() => {

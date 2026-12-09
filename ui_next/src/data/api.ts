@@ -1,3 +1,4 @@
+import { NO_RULES, type StudyRules } from "./studyPrefs"
 import type { Direction, ParamDef, ParamValue, Study, StudySummary, Trial, TrialState } from "../types"
 import { finalizeStudy, presentState } from "./loader"
 
@@ -34,9 +35,10 @@ export async function probeBackend(): Promise<boolean> {
 
 const SHORT: Record<string, string> = { Complete: "C", Pruned: "P", Fail: "F", Running: "R", Waiting: "W" }
 
-export async function fetchSummaries(): Promise<StudySummary[]> {
+export async function fetchSummaries(): Promise<{ summaries: StudySummary[]; rules: StudyRules }> {
   const j = await get("api/v2/studies")
-  return (j.studies as Json[]).map((s) => {
+  const rules: StudyRules = { ...NO_RULES, ...(j.rules ?? {}) }
+  const summaries = (j.studies as Json[]).map((s) => {
     const directions = s.directions as Direction[]
     const stateCounts: Record<string, number> = {}
     for (const [k, v] of Object.entries(s.stateCounts as Record<string, number>)) stateCounts[SHORT[k] ?? k] = v
@@ -57,6 +59,7 @@ export async function fetchSummaries(): Promise<StudySummary[]> {
       lastActivity: s.lastActivity,
     } satisfies StudySummary
   })
+  return { summaries, rules }
 }
 
 // [trial_id, number, state, start, end, values, params, user_attrs, intermediate]

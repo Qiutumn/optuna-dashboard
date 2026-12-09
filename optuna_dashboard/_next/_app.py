@@ -29,6 +29,7 @@ from .._storage import get_trials
 from .._trial_admin import is_trial_editing_available
 from .._trial_admin import register_trial_admin_route
 from ._encode import StudyEncoder
+from ._study_rules import StudyRules
 
 
 if TYPE_CHECKING:
@@ -69,6 +70,7 @@ def create_next_app(
     *,
     allow_trial_editing: bool = False,
     ui_dir: str | os.PathLike[str] | None = None,
+    config_path: str | os.PathLike[str] | None = None,
 ) -> Bottle:
     app = Bottle()
     cache = InMemoryCache()
@@ -77,6 +79,7 @@ def create_next_app(
     encoders_lock = threading.Lock()
     meta_cache: dict[int, tuple[float, dict[str, Any]]] = {}
     ui_path = Path(ui_dir) if ui_dir else _default_ui_dir()
+    study_rules = StudyRules(config_path)
 
     def study_meta(study_id: int) -> dict[str, Any] | None:
         now = time.monotonic()
@@ -149,7 +152,7 @@ def create_next_app(
                 }
             )
         out.sort(key=lambda s: s["id"], reverse=True)  # newest study first
-        return _send(json.dumps({"studies": out, "now": time.time()}, separators=(",", ":"), default=str))
+        return _send(json.dumps({"studies": out, "rules": study_rules.get(), "now": time.time()}, separators=(",", ":"), default=str))
 
     @app.get("/api/v2/studies/<study_id:int>")
     def study_delta(study_id: int) -> HTTPResponse:

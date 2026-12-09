@@ -139,3 +139,52 @@ def test_real_distribution_replaces_guessed_definition(
     (x,) = d["params"]
     assert (x["type"], x["low"], x["high"]) == ("float", 0, 1)
     assert [r[6][0] for r in d["rows"]] == [0.5, 0.25]
+
+
+def test_study_rules_from_config_file(storage: optuna.storages.RDBStorage, tmp_path: Path) -> None:
+    import os
+
+    optuna.create_study(storage=storage, study_name="prod-a")
+    optuna.create_study(storage=storage, study_name="smoke_test")
+    cfg = tmp_path / "dash.toml"
+    cfg.write_text(
+        '[studies]\npin = ["prod-*", "#1"]\nhide = ["*test", "re:[unclosed"]\n'
+        '[studies.highlight]\n"prod-*" = "green"\n"#2" = "pink"\n'
+    )
+    app = create_next_app(storage, config_path=cfg)
+    status, body = get(app, "/api/v2/studies")
+    assert status == 200
+    rules = body["rules"]
+    assert rules["pin"] == ["prod-*", "#1"]
+    assert rules["hide"] == ["*test"]  # the bad regex is dropped ...
+    assert rules["highlight"] == {"prod-*": "green"}  # ... and so is the unknown colour
+    assert len(rules["errors"]) == 2
+    assert rules["source"] == str(cfg)
+
+    # Edits are picked up without a restart.
+    cfg.write_text('[studies]\nhide = ["tmp_*"]\n')
+    st = cfg.stat()
+    os.utime(cfg, (st.st_atime, st.st_mtime + 5))
+    _, body = get(app, "/api/v2/studies")
+    assert body["rules"]["hide"] == ["tmp_*"] and body["rules"]["pin"] == [] and body["rules"]["errors"] == []
+
+    # A broken file keeps the last good rules and reports the problem.
+    cfg.write_text("[studies\n")
+    os.utime(cfg, (st.st_atime, st.st_mtime + 10))
+    _, body = get(app, "/api/v2/studies")
+    assert body["rules"]["hide"] == ["tmp_*"] and len(body["rules"]["errors"]) == 1
+
+
+def test_study_rules_without_config(storage: optuna.storages.RDBStorage) -> None:
+    optuna.create_study(storage=storage)
+    _, body = get(create_next_app(storage), "/api/v2/studies")
+    assert body["rules"] == {"pin": [], "hide": [], "highlight": {}, "errors": [], "source": None}
+
+
+def test_parse_study_rules_accepts_list_highlight() -> None:
+    from optuna_dashboard._next._study_rules import parse_study_rules
+
+    r = parse_study_rules({"studies": {"highlight": ["a*", "#3"], "hide": "*test", "colour": 1}})
+    assert r["highlight"] == {"a*": "accent", "#3": "accent"}
+    assert r["hide"] == ["*test"]
+    assert r["errors"] and "unknown keys" in r["errors"][0]

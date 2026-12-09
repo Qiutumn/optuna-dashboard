@@ -1,6 +1,7 @@
 import { clock } from "../lib/format"
 import type { Study, StudySummary } from "../types"
 import { fetchSummaries, forgetImportance, loadLiveStudy, probeBackend, refreshLiveStudy } from "./api"
+import { NO_RULES, type StudyRules } from "./studyPrefs"
 import { loadStudy as loadDemoStudy, studySummaries as demoSummaries } from "./loader"
 
 /**
@@ -15,8 +16,8 @@ export const isLive = () =>
     return ok
   }))
 
-export async function loadSummaries(): Promise<StudySummary[]> {
-  return (await isLive()) ? fetchSummaries() : demoSummaries
+export async function loadSummaries(): Promise<{ summaries: StudySummary[]; rules: StudyRules }> {
+  return (await isLive()) ? fetchSummaries() : { summaries: demoSummaries, rules: NO_RULES }
 }
 
 export async function loadStudy(id: number): Promise<Study> {
