@@ -231,11 +231,21 @@ export function StudyList() {
               </div>
               <p className="text-muted text-xs mt-1 line-clamp-2 min-h-8">{s.description}</p>
             </div>
-            {(counts(s).Running ?? 0) > 0 && (
-              <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-run/15 text-run text-[11px] font-medium">
-                <span className="size-1.5 rounded-full bg-run pulse-dot" />
-                {counts(s).Running ?? 0} running
-              </span>
+            {((counts(s).Running ?? 0) > 0 || (counts(s).Waiting ?? 0) > 0) && (
+              <div className="ml-auto shrink-0 flex flex-col items-end gap-1">
+                {(counts(s).Running ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-run/15 text-run text-[11px] font-medium">
+                    <span className="size-1.5 rounded-full bg-run pulse-dot" />
+                    {counts(s).Running} running
+                  </span>
+                )}
+                {(counts(s).Waiting ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-surface-3 text-muted text-[11px] font-medium">
+                    <span className="size-1.5 rounded-full bg-wait" />
+                    {counts(s).Waiting} queued
+                  </span>
+                )}
+              </div>
             )}
           </div>
           <div className="mt-3">
@@ -304,7 +314,10 @@ export function StudyList() {
         <td>
           <StateBar counts={counts(s)} total={s.nTrials} />
         </td>
-        <td className={cx("num text-right", counts(s).Running ? "text-run" : "text-faint")}>{fmtNum(counts(s).Running ?? 0)}</td>
+        <td className="num text-right whitespace-nowrap">
+          <span className={counts(s).Running ? "text-run" : "text-faint"}>{fmtNum(counts(s).Running ?? 0)}</span>
+          {(counts(s).Waiting ?? 0) > 0 && <div className="text-[11px] text-faint">+{fmtNum(counts(s).Waiting ?? 0)} queued</div>}
+        </td>
         <td className="num text-right">{fmtNum(s.nTrials)}</td>
         <td className={cx("num text-right", s.best === null && "text-faint")}>{s.best !== null ? fmtNum(s.best) : s.directions.length > 1 ? "Pareto" : "—"}</td>
         <td>

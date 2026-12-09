@@ -40,7 +40,7 @@ function Kpis() {
         )}
       </div>
       <div className="bg-surface p-4">
-        <Stat label="Trials" value={fmtNum(study.trials.length)} sub={<StateBar counts={study.stateCounts} total={study.trials.length} className="mt-1.5" />} />
+        <Stat label="Trials" value={fmtNum(study.trials.length)} sub={<StateBar counts={study.stateCounts} total={study.trials.length} className="mt-1.5" legend />} />
       </div>
       <div className="bg-surface p-4">
         <Stat label="Completed" value={`${Math.round((done / study.trials.length) * 100)}%`} sub={`${fmtNum(study.stateCounts.Pruned)} pruned · ${study.stateCounts.Fail} failed`} />

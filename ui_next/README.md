@@ -44,7 +44,9 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the ba
 
 ### Presentation rules
 
-* Queued (`Waiting`) trials are shown as **Running** everywhere; only the edit form shows the real state.
+* Queued (`Waiting`) trials are their own state, shown grey as *queued*: a separate badge and count
+  next to *running* in the studies list, a grey segment and legend in progress bars, and "queued"
+  instead of a duration in the trials table. Running counts include only trials that have started.
 * Parameters that never change are hidden from the trials table by default (the column picker
   lists them as *constant*). This needs at least two finished trials, so a queued-only study
   shows all of its parameters.

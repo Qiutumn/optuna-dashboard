@@ -92,15 +92,42 @@ export function StatePill({ state }: { state: TrialState }) {
   )
 }
 
-export function StateBar({ counts, total, className }: { counts: Partial<Record<TrialState, number>>; total: number; className?: string }) {
-  const order: TrialState[] = ["Complete", "Pruned", "Fail", "Running", "Waiting"]
+const BAR_ORDER: TrialState[] = ["Complete", "Pruned", "Fail", "Running", "Waiting"]
+export const STATE_LABEL: Record<TrialState, string> = { Complete: "complete", Pruned: "pruned", Fail: "failed", Running: "running", Waiting: "queued" }
+
+export function StateBar({
+  counts,
+  total,
+  className,
+  legend,
+}: {
+  counts: Partial<Record<TrialState, number>>
+  total: number
+  className?: string
+  /** list each state with its colour and count under the bar */
+  legend?: boolean
+}) {
+  const present = BAR_ORDER.filter((s) => counts[s])
+  const summary = present.map((s) => `${counts[s]} ${STATE_LABEL[s]}`).join(" · ")
+  const bar = (
+    <div className={cx("flex h-1.5 rounded-full overflow-hidden bg-surface-3", !legend && className)} title={summary}>
+      {present.map((s) => (
+        <div key={s} title={`${counts[s]} ${STATE_LABEL[s]}`} style={{ width: `${((counts[s] ?? 0) / total) * 100}%`, background: STATE_COLOR[s] }} />
+      ))}
+    </div>
+  )
+  if (!legend) return bar
   return (
-    <div className={cx("flex h-1.5 rounded-full overflow-hidden bg-surface-3", className)}>
-      {order.map((s) =>
-        counts[s] ? (
-          <div key={s} title={`${s}: ${counts[s]}`} style={{ width: `${((counts[s] ?? 0) / total) * 100}%`, background: STATE_COLOR[s] }} />
-        ) : null,
-      )}
+    <div className={className}>
+      {bar}
+      <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-muted">
+        {present.map((s) => (
+          <span key={s} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span className="size-2 rounded-sm" style={{ background: STATE_COLOR[s] }} />
+            <span className="num">{counts[s]}</span> {STATE_LABEL[s]}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
