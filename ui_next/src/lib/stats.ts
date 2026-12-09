@@ -141,7 +141,7 @@ export function constantParams(study: Study): Set<string> {
     for (const t of study.trials) {
       const v = t.params[i]
       if (v === null || v === undefined) continue
-      if (t.state !== "Running") finished++
+      if (t.state !== "Running" && t.state !== "Waiting") finished++
       if (!seen) {
         first = v
         seen = true

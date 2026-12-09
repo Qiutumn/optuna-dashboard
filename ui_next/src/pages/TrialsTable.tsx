@@ -113,7 +113,7 @@ function buildColumns(study: Study, visibleParams: string[], visibleAttrs: strin
     width: 84,
     align: "right",
     group: "Trial",
-    render: (t) => (t.end === null ? <span className="text-run">running</span> : <span className="text-muted">{fmtDuration(t.end - t.start)}</span>),
+    render: (t) => (t.state === "Waiting" ? <span className="text-faint">–</span> : t.end === null ? <span className="text-run">running</span> : <span className="text-muted">{fmtDuration(t.end - t.start)}</span>),
   })
   for (const name of visibleParams) {
     const i = study.params.findIndex((p) => p.name === name)

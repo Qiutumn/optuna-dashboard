@@ -33,9 +33,9 @@ const STATE: Record<RawTrial["s"], TrialState> = {
   W: "Waiting",
 }
 
-/** Queued (Waiting) trials are shown as Running; `waiting` remembers the real state. */
+/** Queued (Waiting) trials keep their own state (shown grey, distinct from Running). */
 export function presentState(s: TrialState): { state: TrialState; waiting?: true } {
-  return s === "Waiting" ? { state: "Running", waiting: true } : { state: s }
+  return s === "Waiting" ? { state: "Waiting", waiting: true } : { state: s }
 }
 
 const cache = new Map<number, Promise<Study>>()

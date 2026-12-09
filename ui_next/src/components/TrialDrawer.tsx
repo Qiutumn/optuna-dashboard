@@ -128,7 +128,7 @@ export function TrialDrawer({ trial, onClose }: { trial: Trial; onClose: () => v
           </div>
           <div className="rounded-lg bg-surface-2 p-3">
             <div className="text-[11px] text-faint">Duration</div>
-            <div className="num text-[16px]! font-semibold mt-0.5">{trial.end ? fmtDuration(trial.end - trial.start) : "running…"}</div>
+            <div className="num text-[16px]! font-semibold mt-0.5">{trial.waiting ? "–" : trial.end ? fmtDuration(trial.end - trial.start) : "running…"}</div>
             <div className="text-[11px] text-muted mt-0.5">{trial.waiting ? "queued" : fmtDate(trial.start)}</div>
           </div>
         </div>

@@ -55,7 +55,7 @@ function Kpis() {
         <Stat
           label="Running"
           value={<span className={study.stateCounts.Running ? "text-run" : ""}>{study.stateCounts.Running}</span>}
-          sub={workers ? `on ${workers} workers` : "idle"}
+          sub={`${workers ? `on ${workers} workers` : "idle"}${study.stateCounts.Waiting ? ` · ${study.stateCounts.Waiting} queued` : ""}`}
         />
       </div>
     </div>
@@ -368,7 +368,7 @@ function Timeline() {
                   return { type: "rect", shape: { x, y: s[1] - h / 2, width: Math.max(width - 0.5, 0.5), height: h, r: 1.5 }, style: api.style({}) }
                 },
                 encode: { x: [1, 2], y: 0 },
-                data: study.trials.map((t) => ({
+                data: study.trials.filter((t) => t.state !== "Waiting").map((t) => ({
                   value: [t.worker, t.start * 1000, (t.end ?? end) * 1000],
                   t,
                   itemStyle: { color: col[t.state], opacity: !isFiltered || matchingSet.has(t.number) ? 0.85 : 0.1 },

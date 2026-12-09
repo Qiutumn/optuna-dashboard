@@ -18,7 +18,7 @@ export interface Trial {
   /** backend trial id (live backends only); needed for edits */
   id?: number
   number: number
-  /** Optuna's Waiting (queued) is presented as Running; this keeps the real state */
+  /** True for Optuna's Waiting (queued) trials */
   waiting?: boolean
   state: TrialState
   values: (number | null)[] | null

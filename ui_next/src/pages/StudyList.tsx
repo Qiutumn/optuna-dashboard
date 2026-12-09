@@ -11,11 +11,10 @@ import { cx, fmtNum, fmtRelative } from "../lib/format"
 import type { StudySummary, TrialState } from "../types"
 
 const STATE_KEYS: Record<string, TrialState> = { C: "Complete", P: "Pruned", F: "Fail", R: "Running", W: "Waiting" }
-// Waiting (queued) trials are presented as Running.
 const counts = (s: StudySummary) => {
   const out: Partial<Record<TrialState, number>> = {}
   for (const [k, v] of Object.entries(s.stateCounts)) {
-    const st = k === "W" ? "Running" : STATE_KEYS[k]
+    const st = STATE_KEYS[k]
     out[st] = (out[st] ?? 0) + v
   }
   return out
