@@ -54,6 +54,18 @@ OPTUNA_DASHBOARD_URL=http://127.0.0.1:8080 pnpm dev     # proxies /api to the ba
   The ⟷ button in its header splits it into one column per key, level by level; ⟵⟶ folds the
   keys back. The column picker shows the attrs as a tree and has *Collapsed / Expanded / None*
   presets. Dotted paths work in queries (`eval.valid.loss<0.5`).
+* A user attr whose value is JSON text of an object or array (`json.dumps({...})`) is treated as
+  that data, at any depth: it expands into columns and works in queries like a real dict. The
+  stored text is not changed, and the edit form still shows and saves it as text.
+* Optimization history plots completed trials only. Pruned trials stop early, so their last
+  intermediate value is not a result; the chart says how many it skipped, and the axis and the
+  best-value line end at the last completed trial.
+* Parallel coordinates draw straight segments, and each axis spans its distribution widened to
+  the plotted values, so no line runs past the end of an axis.
+* View state is kept per study for the browser tab (sessionStorage): the filter and brushed
+  ranges (redrawn on the charts), sort, objective, Explore axes and Pareto objectives, history
+  log scale, trials-table columns and the selected parameter. Switching tabs, opening a trial
+  or another study, or reloading does not reset it.
 * The study list is ordered by id, newest first. It can be sorted by id, trials, running,
   completed, best value, last update or name, and the search box accepts filters such as
   `id>10`, `id:3..8`, `trials>=100`, `running>0`, `failed=0`, `best<0.1`, mixed with free text.

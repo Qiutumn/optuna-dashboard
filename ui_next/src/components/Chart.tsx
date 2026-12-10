@@ -52,6 +52,7 @@ export function Chart({
   style,
   className,
   onReady,
+  afterSet,
 }: {
   build: (c: ThemeColors) => EChartsOption
   deps: unknown[]
@@ -59,6 +60,8 @@ export function Chart({
   style?: CSSProperties
   className?: string
   onReady?: (chart: echarts.ECharts) => void
+  /** runs after every redraw, e.g. to re-apply a saved brush selection */
+  afterSet?: (chart: echarts.ECharts) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
@@ -87,7 +90,8 @@ export function Chart({
     const chart = chartRef.current
     if (!chart) return
     const c = themeColors()
-    chart.setOption(withDefaults(build(c), c), { notMerge: true, lazyUpdate: true })
+    chart.setOption(withDefaults(build(c), c), { notMerge: true, lazyUpdate: !afterSet })
+    afterSet?.(chart)
   }, [mode, ...deps])
 
   useEffect(() => {

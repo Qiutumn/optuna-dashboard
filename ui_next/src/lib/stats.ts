@@ -61,8 +61,15 @@ export function bestSoFar(study: Study, i: number): [number, number][] {
       out.push([t.number, v])
     }
   }
-  const last = study.trials[study.trials.length - 1]
-  if (best !== null && last && out[out.length - 1][0] !== last.number) out.push([last.number, best])
+  // Run the line to the last completed trial, not past pruned / running / queued ones.
+  let last: number | null = null
+  for (let k = study.trials.length - 1; k >= 0; k--) {
+    if (objectiveValue(study.trials[k], i) !== null) {
+      last = study.trials[k].number
+      break
+    }
+  }
+  if (best !== null && last !== null && out[out.length - 1][0] !== last) out.push([last, best])
   return out
 }
 

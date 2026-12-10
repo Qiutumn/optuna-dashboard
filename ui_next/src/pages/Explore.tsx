@@ -3,6 +3,7 @@ import { Plus, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
+import { useViewState } from "../app/viewState"
 import { RAMP } from "../app/theme"
 import { axis, Chart } from "../components/Chart"
 import { QueryBar } from "../components/QueryBar"
@@ -66,19 +67,42 @@ function AxisPicker({ chosen, setChosen }: { chosen: string[]; setChosen: (x: st
 }
 
 function Parallel() {
-  const { study, objective, setBrush, matchingSet, isFiltered } = useStudy()
-  const [chosen, setChosen] = useState<string[]>(() => {
+  const { study, objective, brush, setBrush, matchingSet, isFiltered } = useStudy()
+  const restoring = useRef(false)
+  const [chosen, setChosen] = useViewState<string[]>(`s${study.id}.explore.axes.${objective}`, () => {
     const imp = study.importance[objective] ?? []
     return (imp.length ? imp.map(([n]) => n) : study.params.map((p) => p.name)).slice(0, 7)
   })
-  const dims = useMemo(() => {
-    const params = chosen.map((n) => {
-      const i = study.params.findIndex((p) => p.name === n)
-      return { name: n, i, def: study.params[i] }
-    })
-    return params
-  }, [chosen, study])
   const rows = useMemo(() => study.trials.filter((t) => objectiveValue(t, objective) !== null), [study, objective])
+  const dims = useMemo(() => {
+    const params = chosen
+      .map((n) => {
+        const i = study.params.findIndex((p) => p.name === n)
+        return { name: n, i, def: study.params[i] }
+      })
+      .filter((d) => d.def)
+    // Axis extent = distribution range widened to the plotted values, so no line leaves its axis
+    // (trials from an older, wider distribution or enqueued out-of-range values would otherwise).
+    return params.map((d) => {
+      if (d.def.type === "categorical") {
+        const cats = d.def.choices.map(String)
+        for (const t of rows) {
+          const v = t.params[d.i]
+          if (v !== null && v !== undefined && !cats.includes(String(v))) cats.push(String(v))
+        }
+        return { ...d, cats, lo: 0, hi: 0 }
+      }
+      let lo = d.def.low
+      let hi = d.def.high
+      for (const t of rows) {
+        const v = t.params[d.i]
+        if (typeof v !== "number" || !Number.isFinite(v) || (d.def.log && v <= 0)) continue
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+      }
+      return { ...d, cats: [] as string[], lo, hi }
+    })
+  }, [chosen, study, rows])
   const values = rows.map((t) => objectiveValue(t, objective) as number)
   const vmin = Math.min(...values)
   const vmax = Math.max(...values)
@@ -99,6 +123,22 @@ function Parallel() {
       <div className="flex-1 min-h-0">
         <Chart
           deps={[dims, rows, matchingSet, isFiltered]}
+          afterSet={(chart) => {
+            // A redraw (filter change, coming back to this tab) clears the axis selections;
+            // draw the ranges that are still in the filter again.
+            restoring.current = true
+            try {
+              for (const f of brush) {
+                if (f.op !== "range" || !Array.isArray(f.value) || !axisFields.includes(f.field)) continue
+                chart.dispatchAction({ type: "axisAreaSelect", parallelAxisId: f.field, intervals: [f.value] })
+              }
+              // ECharts leaves the targeted axis undrawn (it assumes the user's drag is on screen);
+              // a no-op select on no axis redraws every axis with its restored band.
+              chart.dispatchAction({ type: "axisAreaSelect", parallelAxisId: "__redraw__", intervals: [] })
+            } finally {
+              restoring.current = false
+            }
+          }}
           build={(c) => ({
             parallel: {
               left: 48,
@@ -118,10 +158,10 @@ function Parallel() {
             parallelAxis: [
               ...dims.map((d, k) =>
                 d.def.type === "categorical"
-                  ? { dim: k, name: d.name, type: "category", data: d.def.choices.map(String) }
-                  : { dim: k, name: d.name, type: d.def.log ? "log" : "value", min: d.def.low, max: d.def.high, axisLabel: { formatter: (v: number) => fmtNum(v, 2) } },
+                  ? { id: axisFields[k], dim: k, name: d.name, type: "category", data: d.cats }
+                  : { id: axisFields[k], dim: k, name: d.name, type: d.def.log ? "log" : "value", min: d.lo, max: d.hi, axisLabel: { formatter: (v: number) => fmtNum(v, 2) } },
               ),
-              { dim: dims.length, name: study.objectiveNames[objective], type: "value", scale: true, nameTextStyle: { color: c.fg, fontWeight: 600 } },
+              { id: axisFields[dims.length], dim: dims.length, name: study.objectiveNames[objective], type: "value", ...(Number.isFinite(vmin) && vmax > vmin ? { min: vmin, max: vmax } : { scale: true }), axisLabel: { formatter: (v: number) => fmtNum(v, 3) }, nameTextStyle: { color: c.fg, fontWeight: 600 } },
             ],
             visualMap: {
               show: true,
@@ -140,7 +180,7 @@ function Parallel() {
             series: [
               {
                 type: "parallel",
-                smooth: 0.15,
+                smooth: false,
                 progressive: 600,
                 lineStyle: { width: 1, opacity: 0.35 },
                 inactiveOpacity: 0.03,
@@ -162,6 +202,7 @@ function Parallel() {
           })}
           events={{
             axisareaselected: (_p, chart) => {
+              if (restoring.current) return
               // read back the selected intervals for every axis
               const opt = chart.getOption() as { parallelAxis: { areaSelectedIntervals?: unknown }[] }
               const model = (chart as unknown as { getModel: () => { getComponent: (t: string, i: number) => { activeIntervals?: [number, number][] } | undefined } }).getModel()
@@ -184,8 +225,8 @@ function Parallel() {
 
 function Pareto() {
   const { study, matchingSet, isFiltered } = useStudy()
-  const [xi, setXi] = useState(0)
-  const [yi, setYi] = useState(1)
+  const [xi, setXi] = useViewState(`s${study.id}.explore.pareto.x`, 0)
+  const [yi, setYi] = useViewState(`s${study.id}.explore.pareto.y`, 1)
   const done = useMemo(() => study.trials.filter((t) => t.state === "Complete" && t.values), [study])
   const front = useMemo(() => {
     // Pareto front of the two shown objectives (a 2-D projection)

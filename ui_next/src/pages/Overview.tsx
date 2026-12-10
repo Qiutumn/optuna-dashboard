@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
+import { useViewState } from "../app/viewState"
 import { SERIES } from "../app/theme"
 import { axis, Chart } from "../components/Chart"
 import { QueryBar } from "../components/QueryBar"
@@ -63,8 +64,8 @@ function Kpis() {
 }
 
 function HistoryChart() {
-  const { study, matchingSet, isFiltered, setBrush, objective } = useStudy()
-  const [logY, setLogY] = useState(false)
+  const { study, matchingSet, isFiltered, brush, setBrush, objective } = useStudy()
+  const [logY, setLogY] = useViewState(`s${study.id}.history.log`, false)
   const data = useMemo(() => {
     const pts: { t: Trial; v: number }[] = []
     for (const t of study.trials) {
@@ -91,6 +92,11 @@ function HistoryChart() {
       title={
         <>
           Optimization history <span className="text-faint font-normal ml-1">{study.objectiveNames[objective]}</span>
+          {study.stateCounts.Pruned > 0 && (
+            <span className="text-faint font-normal text-[11px] ml-2" title="Pruned trials stop early; their last intermediate value is not a result, so they are left out">
+              {fmtNum(study.stateCounts.Pruned)} pruned skipped
+            </span>
+          )}
         </>
       }
       actions={
@@ -120,7 +126,7 @@ function HistoryChart() {
             formatter: (p: { data: [number, number]; seriesName: string }) =>
               `<b>Trial #${p.data[0]}</b><br/>${study.objectiveNames[objective]}: <b>${fmtNum(p.data[1], 6)}</b>`,
           },
-          xAxis: axis(c, { type: "value", name: "trial", nameLocation: "middle", nameGap: 26, min: 0, max: study.trials.length, splitLine: { show: false } }),
+          xAxis: axis(c, { type: "value", name: "trial", nameLocation: "middle", nameGap: 26, min: 0, max: data.length ? data[data.length - 1].t.number + 1 : 1, splitLine: { show: false } }),
           yAxis: axis(c, { type: logY ? "log" : "value", scale: true, ...(logY ? {} : { min: (e: { min: number }) => Math.max(e.min, ylo), max: (e: { max: number }) => Math.min(e.max, yhi) }), axisLabel: { color: c.faint, fontSize: 10, formatter: (v: number) => fmtNum(v, 4) } }),
           dataZoom: [
             { type: "inside", xAxisIndex: 0, filterMode: "none" },
@@ -167,6 +173,11 @@ function HistoryChart() {
         onReady={(chart) => {
           // Enable lineX brushing as the default drag gesture.
           chart.dispatchAction({ type: "takeGlobalCursor", key: "brush", brushOption: { brushType: "lineX", brushMode: "single" } })
+        }}
+        afterSet={(chart) => {
+          // Show the trial-number range still in the filter (lost on redraw / tab switch).
+          const f = brush.find((b) => b.field === "number" && b.op === "range" && Array.isArray(b.value))
+          if (f) chart.dispatchAction({ type: "brush", areas: [{ brushType: "lineX", xAxisIndex: 0, coordRange: f.value as [number, number] }] })
         }}
         events={{
           click: (p) => {

@@ -1,7 +1,8 @@
-import { createContext, type ReactNode, useCallback, useContext, useDeferredValue, useMemo, useState } from "react"
+import { createContext, type ReactNode, useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { type FieldInfo, type Filter, parseQuery, studyFields } from "../lib/query"
 import { type TrialQuery, TrialSource } from "../lib/trialSource"
 import type { Study, Trial } from "../types"
+import { useViewState } from "./viewState"
 
 /**
  * Per-study view state shared by every tab: the search query, filters set by
@@ -35,10 +36,13 @@ const Ctx = createContext<StudyState | null>(null)
 export function StudyProvider({ study, children }: { study: Study; children: ReactNode }) {
   const fields = useMemo(() => studyFields(study), [study])
   const source = useMemo(() => new TrialSource(study), [study])
-  const [queryText, setQueryText] = useState("")
-  const [brush, setBrushList] = useState<Filter[]>([])
-  const [sort, setSort] = useState<TrialQuery["sort"]>({ field: "number", desc: true })
-  const [objective, setObjective] = useState(0)
+  // Kept per study across tab switches, trial pages and visits to other studies.
+  const k = `s${study.id}`
+  const [queryText, setQueryText] = useViewState(`${k}.query`, "")
+  const [brush, setBrushList] = useViewState<Filter[]>(`${k}.brush`, [])
+  const [sort, setSort] = useViewState<TrialQuery["sort"]>(`${k}.sort`, { field: "number", desc: true })
+  const [storedObjective, setObjective] = useViewState(`${k}.objective`, 0)
+  const objective = storedObjective < study.directions.length ? storedObjective : 0
 
   const deferredText = useDeferredValue(queryText)
   const parsed = useMemo(() => parseQuery(deferredText, fields), [deferredText, fields])
@@ -55,16 +59,22 @@ export function StudyProvider({ study, children }: { study: Study; children: Rea
   )
   const matchingSet = useMemo(() => new Set(matching.map((t) => t.number)), [matching])
 
-  const setBrush = useCallback((field: string, f: Filter | null) => {
-    setBrushList((prev) => {
-      const rest = prev.filter((x) => x.field !== field)
-      return f ? [...rest, { ...f, source: "brush" }] : rest
-    })
-  }, [])
+  const setBrush = useCallback(
+    (field: string, f: Filter | null) => {
+      setBrushList((prev) => {
+        const old = prev.find((x) => x.field === field)
+        // Charts re-apply their saved selection after a redraw; an unchanged range is a no-op.
+        if (!f) return old ? prev.filter((x) => x.field !== field) : prev
+        if (old && old.op === f.op && JSON.stringify(old.value) === JSON.stringify(f.value) && !old.negate === !f.negate) return prev
+        return [...prev.filter((x) => x.field !== field), { ...f, source: "brush" }]
+      })
+    },
+    [setBrushList],
+  )
   const clearFilters = useCallback(() => {
     setBrushList([])
     setQueryText("")
-  }, [])
+  }, [setBrushList, setQueryText])
 
   const value: StudyState = {
     study,

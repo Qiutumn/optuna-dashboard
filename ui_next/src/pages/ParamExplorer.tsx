@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Minus, Search } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
+import { useViewState } from "../app/viewState"
 import { RAMP } from "../app/theme"
 import { axis, Chart } from "../components/Chart"
 import { MigrateChoices } from "../components/MigrateChoices"
@@ -84,8 +85,8 @@ function RhoBadge({ rho }: { rho: number }) {
 
 function ParamList({ infos, selected, onSelect }: { infos: ParamInfo[]; selected: string; onSelect: (n: string) => void }) {
   const [q, setQ] = useState("")
-  const [sortBy, setSortBy] = useState<"importance" | "name" | "effect">("importance")
-  const [type, setType] = useState<"all" | "numeric" | "categorical">("all")
+  const [sortBy, setSortBy] = useViewState<"importance" | "name" | "effect">("params.list.sort", "importance")
+  const [type, setType] = useViewState<"all" | "numeric" | "categorical">("params.list.type", "all")
   const fuse = useMemo(() => new Fuse(infos, { keys: ["def.name"], threshold: 0.4, ignoreLocation: true }), [infos])
   const list = useMemo(() => {
     let xs = q ? fuse.search(q).map((r) => r.item) : [...infos]
@@ -360,8 +361,13 @@ export function ParamExplorer({ param }: { param: string | null }) {
   const { study, objective, setObjective } = useStudy()
   const infos = useMemo(() => analyse(study, objective), [study, objective])
   const byImp = useMemo(() => [...infos].sort((x, y) => y.importance - x.importance), [infos])
-  const selected = infos.find((i) => i.def.name === param) ?? byImp[0]
-  const [partnerName, setPartnerName] = useState<string | null>(null)
+  // The tab link carries no parameter; come back to the one looked at last.
+  const [lastParam, setLastParam] = useViewState<string | null>(`s${study.id}.params.selected`, null)
+  const selected = infos.find((i) => i.def.name === (param ?? lastParam)) ?? byImp[0]
+  useEffect(() => {
+    if (param && param !== lastParam) setLastParam(param)
+  }, [param, lastParam, setLastParam])
+  const [partnerName, setPartnerName] = useViewState<string | null>(`s${study.id}.params.partner`, null)
   const [editChoices, setEditChoices] = useState(false)
   const partner = infos.find((i) => i.def.name === partnerName && i !== selected) ?? byImp.find((i) => i !== selected)
   const select = (n: string) => navigate({ page: "study", studyId: study.id, tab: "params", trial: null, param: n }, true)

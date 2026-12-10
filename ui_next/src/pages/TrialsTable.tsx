@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronsLeftRight, ChevronsRightLeft, Columns3, Cro
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
+import { useViewState } from "../app/viewState"
 import { QueryBar } from "../components/QueryBar"
 import { Button, StateDot } from "../components/ui"
 import { type AttrNode, attrTree, getAttr, summarizeAttr } from "../lib/attrs"
@@ -300,8 +301,8 @@ export function TrialsTable({ selected }: { selected: number | null }) {
   // Attributes start collapsed: one column per top-level key; dictionaries expand on demand.
   const defaultAttrs = useMemo(() => tree.filter((n) => n.depth === 0 && !n.constant).map((n) => n.path).slice(0, 6), [tree])
   // null = follow the defaults (they sharpen as importances arrive); an array = the user's choice
-  const [pickedParams, setParams] = useState<string[] | null>(null)
-  const [pickedAttrs, setAttrs] = useState<string[] | null>(null)
+  const [pickedParams, setParams] = useViewState<string[] | null>(`s${study.id}.table.params`, null)
+  const [pickedAttrs, setAttrs] = useViewState<string[] | null>(`s${study.id}.table.attrs`, null)
   const params = pickedParams ?? defaultParams
   const attrs = pickedAttrs ?? defaultAttrs
   /** Split a dictionary column into one column per key, in place. */
