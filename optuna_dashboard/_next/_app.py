@@ -218,6 +218,10 @@ def create_next_app(
         r = static_file(filename, str(ui_path))
         if filename.startswith("assets/"):
             r.set_header("Cache-Control", "public, max-age=31536000, immutable")
+        else:
+            # index.html names the hashed bundles: always revalidate it, or a browser may keep
+            # running an old build after an update.
+            r.set_header("Cache-Control", "no-cache")
         return r
 
     return app

@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
 import Fuse from "fuse.js"
-import { ArrowDown, ArrowUp, ChevronsLeftRight, ChevronsRightLeft, Columns3, Crown, Loader2, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronRight, ChevronsLeftRight, ChevronsRightLeft, Columns3, Crown, Loader2, Search } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
@@ -430,8 +430,8 @@ export function TrialsTable({ selected }: { selected: number | null }) {
                 >
                   <button
                     type="button"
-                    onClick={() => c.sortable !== false && onSort(c.id)}
-                    title={`${c.label} · ${c.group}${c.sortable !== false ? " · click to sort" : ""}`}
+                    onClick={() => (c.expandable ? expandAttr(c.id.slice(5)) : c.sortable !== false && onSort(c.id))}
+                    title={`${c.label} · ${c.group}${c.expandable ? " · click to expand into one column per key" : c.sortable !== false ? " · click to sort" : ""}`}
                     className={cx(
                       "flex-1 min-w-0 flex items-center gap-1 px-3 h-full hover:text-fg",
                       c.align === "right" && "justify-end",
@@ -439,7 +439,8 @@ export function TrialsTable({ selected }: { selected: number | null }) {
                       sort.field === c.id && "text-accent",
                     )}
                   >
-                    <span className={cx("truncate", (c.group === "Parameter" || c.group === "User attribute") && "font-mono")}>{c.label}</span>
+                    {c.expandable && <ChevronRight className="size-3 shrink-0 text-accent" aria-hidden="true" />}
+                    <span className={cx("truncate", (c.group === "Parameter" || c.group === "User attribute") && "font-mono", c.expandable && "text-accent")}>{c.label}</span>
                     {sort.field === c.id && (sort.desc ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />)}
                   </button>
                   {c.collapsible && (
