@@ -5,27 +5,39 @@ import { MigrateChoices } from "../components/MigrateChoices"
 import { trialEditingAvailable } from "../data/api"
 import { cx } from "../lib/format"
 import type { ParamDef, Study } from "../types"
-import { context, usePaint, useSize } from "./draw"
+import { context, hash, type Pins, usePaint, useSize } from "./draw"
 import { type Field, fieldsOf, makeScale, qualityOf, stepOf } from "./fields"
 import type { View } from "./scene"
 
 const TILE_W = 178
 
 /** One parameter against the result, small enough to scan all of them at once. */
-const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Study; f: Field; obj: number; match: Set<number> | null; selected: number | null }) {
+const Mini = memo(function Mini({ study, f, obj, match, selected, pins }: { study: Study; f: Field; obj: number; match: Set<number> | null; selected: number | null; pins: Pins }) {
   const [ref, { w, h }] = useSize<HTMLDivElement>()
   const cv = useRef<HTMLCanvasElement>(null)
   const paint = usePaint()
   useEffect(() => {
     const ctx = context(cv.current, w, h)
     const fy = fieldsOf(study).by.get(`obj:${obj}`)
-    if (!ctx || !fy) return
+    if (!ctx) return
+    if (!fy) {
+      // No results yet: the values that are queued or running, as a strip.
+      const s = makeScale(f, 2)
+      study.trials.forEach((t, i) => {
+        if (Number.isNaN(f.v[i])) return
+        ctx.beginPath()
+        ctx.arc(8 + s.u(f.v[i]) * (w - 16), h * (0.32 + 0.36 * hash(i)), 4, 0, 7)
+        ctx.fillStyle = paint.states[t.state]
+        ctx.fill()
+      })
+      return
+    }
     const sx = makeScale(f, 2)
     const sy = makeScale(fy, 2, { trim: study.directions[obj] })
     const q = qualityOf(study, obj)
     const idx = study.trials.map((_, i) => i).filter((i) => !Number.isNaN(f.v[i]) && !Number.isNaN(fy.v[i]))
     idx.sort((a, b) => q[b] - q[a])
-    const r = Math.min(3, Math.max(1.3, 1 + 14 / Math.sqrt(idx.length)))
+    const r = Math.max(1.3, Math.min(5, h / 30, 1 + 14 / Math.sqrt(idx.length)))
     const n = f.choices?.length ?? 1
     const at = (i: number): [number, number] => {
       const j = f.kind === "cat" ? (((i * 7919) % 97) / 97 - 0.5) * (0.6 / n) : 0
@@ -45,14 +57,14 @@ const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Stu
         ctx.fill()
       }
     ctx.globalAlpha = 1
-    const dot = (num: number | undefined, ring: boolean) => {
+    const dot = (num: number | undefined, ring: boolean, colour = paint.hot) => {
       const i = study.trials.findIndex((t) => t.number === num)
       if (i < 0 || Number.isNaN(f.v[i]) || Number.isNaN(fy.v[i])) return
       const [x, y] = at(i)
       ctx.beginPath()
       ctx.arc(x, y, ring ? r + 3.5 : r + 1.8, 0, 7)
       ctx.lineWidth = ring ? 2 : 1.5
-      ctx.strokeStyle = ring ? paint.hot : paint.bg
+      ctx.strokeStyle = ring ? colour : paint.bg
       if (!ring) {
         ctx.fillStyle = paint.hot
         ctx.fill()
@@ -60,8 +72,9 @@ const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Stu
       ctx.stroke()
     }
     if (study.bestTrials.length === 1) dot(study.bestTrials[0].number, false)
-    if (selected !== null) dot(selected, true)
-  }, [study, f, obj, match, selected, w, h, paint])
+    if (pins.size > 1) pins.forEach((c, n) => dot(n, true, c))
+    else if (selected !== null) dot(selected, true)
+  }, [study, f, obj, match, selected, pins, w, h, paint])
   return (
     <div ref={ref} className="relative flex-1 min-h-0">
       <canvas ref={cv} className="absolute inset-0 size-full" aria-hidden="true" />
@@ -69,7 +82,7 @@ const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Stu
   )
 })
 
-export function Dock({ view, setView, selected }: { view: View; setView: (v: Partial<View>) => void; selected: number | null }) {
+export function Dock({ view, setView, selected, pins }: { pins: Pins; view: View; setView: (v: Partial<View>) => void; selected: number | null }) {
   const { study, objective, matchingSet, isFiltered } = useStudy()
   const [editing, setEditing] = useState<Extract<ParamDef, { type: "categorical" }> | null>(null)
   const params = useMemo(() => {
@@ -91,7 +104,7 @@ export function Dock({ view, setView, selected }: { view: View; setView: (v: Par
       <div className="flex items-baseline gap-2 px-4 pt-2.5 shrink-0">
         <h2 className="font-bold text-[16px]">Parameters</h2>
         <span className="num text-[13px] text-faint">{params.length}</span>
-        {params.length > 0 && <span className="ml-auto text-[13px] text-faint max-md:hidden">Most important first. Click one to plot it.</span>}
+        {params.length > 0 && <span className="ml-auto text-[13px] text-faint max-md:hidden">{study.trials.some((t) => t.state === "Complete") ? "Most important first. Click one to plot it." : "No results yet: these are the values to be tried."}</span>}
       </div>
       {params.length ? (
         <div className="flex-1 min-h-0 overflow-auto p-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${TILE_W}px, 1fr))`, gridAutoRows: "minmax(138px, 1fr)" }}>
@@ -111,7 +124,7 @@ export function Dock({ view, setView, selected }: { view: View; setView: (v: Par
                 <div className="mx-3 mt-1 h-1 rounded-full bg-line-strong/50 pointer-events-none" title="Share of the variation in results explained by this parameter">
                   <div className="h-full rounded-full bg-accent" style={{ width: `${((imp ?? 0) / top) * 100}%` }} />
                 </div>
-                <Mini study={study} f={f} obj={objective} match={isFiltered ? matchingSet : null} selected={selected} />
+                <Mini study={study} f={f} obj={objective} match={isFiltered ? matchingSet : null} selected={selected} pins={pins} />
                 <div className="absolute right-1.5 bottom-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   {canEdit && def?.type === "categorical" && (
                     <button type="button" className="size-7 grid place-items-center rounded-md bg-surface shadow-sm cursor-pointer hover:text-accent" title="Edit choices for the whole study" onClick={() => setEditing(def)}>

@@ -25,7 +25,8 @@ dots move to their new places when the view changes, so a trial can be followed 
   and a bar for where each value sits, coloured by how good the trial is. Sort by any column, pick a state, choose
   columns, open dictionaries in user attributes, save as CSV. Point at a parameter's header to plot it.
 - **Click** a dot for its details, **shift-click** to compare up to five trials, **drag** a box to select. The right panel
-  then says what sets the selected trials apart. `j`/`k` step through trials, `Esc` closes.
+  then says what sets the selected trials apart. `j`/`k` step through trials, `Esc` closes, `?` lists all of this. Compared trials keep one
+  colour each in the chart, the parameter plots, the table and the panel.
 - **Parameters**, below the chart, plots each one against the result, most important first.
 - With a long tail of bad results the axis keeps to the useful range and says how many it squeezed; *Full range* shows all.
 

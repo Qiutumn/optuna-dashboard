@@ -155,21 +155,33 @@ function median(study: Study, fx: Field, fy: Field, X: (v: number) => number, Y:
       .filter(([, ys]) => ys.length >= 3)
     return at.length > 1 ? { kind: "median", pts: at.map(([v, ys]) => [X(v), Y(quantiles(ys, [0.5])[0])]) } : null
   }
-  pts.sort((a, b) => a[0] - b[0])
-  const win = Math.max(9, Math.round(pts.length / 9))
-  const out: [number, number][] = []
-  const stepBy = Math.max(1, Math.round(pts.length / 80))
-  for (let k = 0; k < pts.length; k += stepBy) {
-    const a = Math.max(0, Math.min(pts.length - win, k - (win >> 1)))
-    const part = pts.slice(a, a + win)
-    out.push([X(pts[k][0]), Y(quantiles(part.map((p) => p[1]), [0.5])[0])])
-  }
-  // Even out the staircase a little; it is a guide, not data.
-  const smooth = out.map((p, i): [number, number] => {
-    const part = out.slice(Math.max(0, i - 2), i + 3)
-    return [p[0], part.reduce((q, z) => q + z[1], 0) / part.length]
+  // Typical result within a stretch of the axis. The stretch widens where trials are few, and where
+  // even that finds too few the line stops instead of borrowing from trials far away.
+  const px = pts.map(([a, c]) => [X(a), c] as const).sort((a, b) => a[0] - b[0])
+  const from = px[0][0]
+  const len = px[px.length - 1][0] - from
+  if (len < 20) return null
+  const STEPS = 56
+  const ys = Array.from({ length: STEPS + 1 }, (_, k) => {
+    const at = from + (k / STEPS) * len
+    for (const reach of [0.04, 0.06, 0.085]) {
+      const near = px.filter((p) => Math.abs(p[0] - at) <= reach * len)
+      if (near.length >= 7) return Y(quantiles(near.map((p) => p[1]), [0.5])[0])
+    }
+    return Number.NaN
   })
-  return { kind: "median", pts: smooth }
+  // Even out the staircase a little; it is a guide, not data.
+  const soft = ys.map((y, k) => {
+    if (Number.isNaN(y)) return y
+    const part = ys.slice(Math.max(0, k - 1), k + 2).filter((v) => !Number.isNaN(v))
+    return part.reduce((a, b) => a + b, 0) / part.length
+  })
+  const out: [number, number][] = []
+  for (let k = 0; k < STEPS; k++) {
+    if (Number.isNaN(soft[k]) || Number.isNaN(soft[k + 1])) continue
+    out.push([from + (k / STEPS) * len, soft[k]], [from + ((k + 1) / STEPS) * len, soft[k + 1]])
+  }
+  return out.length ? { kind: "median", pts: out, breaks: true } : null
 }
 
 /** Filled contours of the local average result; blank where no trial ran. */
@@ -281,7 +293,7 @@ function parallel(s: Scene, study: Study, view: View, obj: number, w: number, h:
     s.place[i] = 1
   })
   const total = list.filter((f) => f.group === "Parameter").length
-  s.note = total > room ? `The ${room} most important of ${total} parameters. Drag along an axis to filter` : "Drag along an axis to filter"
+  s.note = total > room ? `${room} most important of ${total} parameters. Drag an axis to filter` : "Drag an axis to filter"
 }
 
 /** Colour index per trial into a table; 0 = no value. */
@@ -316,6 +328,14 @@ export function colourOf(study: Study, id: string, obj: number, paint: Paint): {
     return { idx, table: [paint.none, ...paint.ramp], legend: { kind: "ramp", from: say(qs[5]), to: say(qs[6]) } }
   }
   const q = qualityOf(study, obj)
+  // Nothing to grade yet: show what the trials are doing instead.
+  if (n && !study.trials.some((t) => t.state === "Complete")) {
+    const states = Object.keys(paint.states) as Trial["state"][]
+    study.trials.forEach((t, i) => {
+      idx[i] = 1 + states.indexOf(t.state)
+    })
+    return { idx, table: [paint.none, ...states.map((c) => paint.states[c])], legend: { kind: "ramp", from: "worst", to: "best" } }
+  }
   for (let i = 0; i < n; i++) if (!Number.isNaN(q[i])) idx[i] = 1 + stepOf(q[i])
   return { idx, table: [paint.none, ...paint.ramp], legend: { kind: "ramp", from: "worst", to: "best" } }
 }

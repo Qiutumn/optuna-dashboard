@@ -7,7 +7,7 @@ import { cx, fmtParam } from "../lib/format"
 import { constantParams } from "../lib/stats"
 import { type TableLook, TrialsTable } from "../pages/TrialsTable"
 import type { Study, Trial, TrialState } from "../types"
-import { usePaint } from "./draw"
+import { type Pins, usePaint } from "./draw"
 import { qualityOf, stepOf } from "./fields"
 
 const ORDER: TrialState[] = ["Complete", "Pruned", "Fail", "Running", "Waiting"]
@@ -32,7 +32,7 @@ function csv(study: Study, rows: Trial[]): string {
 }
 
 /** Every trial with all its parameters, on the full width. */
-export function TableTab({ selected, pins, onPick, onPlot }: { selected: number | null; pins: number[]; onPick: (n: number | null, add: boolean) => void; onPlot: (param: string) => void }) {
+export function TableTab({ selected, pins, onPick, onPlot }: { selected: number | null; pins: Pins; onPick: (n: number | null, add: boolean) => void; onPlot: (param: string) => void }) {
   const { study, objective, sort, setSort, brush, setBrush, source, query, matching, isFiltered, clearFilters } = useStudy()
   const paint = usePaint()
   const [slot, setSlot] = useState<HTMLElement | null>(null)

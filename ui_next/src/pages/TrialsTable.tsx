@@ -23,7 +23,8 @@ export interface TableLook {
   /** colour of a trial, as in the chart */
   dot: (t: Trial) => string
   choice: (i: number) => string
-  pins: number[]
+  /** trials being compared, with their colour */
+  pins: Map<number, string>
   onPick: (n: number, add: boolean) => void
   onPlot: (param: string) => void
 }
@@ -87,7 +88,7 @@ function buildColumns(study: Study, visibleParams: string[], visibleAttrs: strin
       group: "Trial",
       render: (t) => (
         <span className="flex items-center gap-1.5">
-          {look ? <span className="size-2.5 rounded-full shrink-0" title={t.state} style={{ background: look.dot(t) }} /> : <StateDot state={t.state} />}
+          {look ? <span className="size-2.5 rounded-full shrink-0" title={t.state} style={{ background: look.dot(t), ...(look.pins.has(t.number) ? { boxShadow: `0 0 0 2px var(--color-surface), 0 0 0 4.5px ${look.pins.get(t.number)}` } : {}) }} /> : <StateDot state={t.state} />}
           <span className="text-muted">{t.number}</span>
           {bestSet.has(t.number) && <Crown className={cx("size-3", look ? "text-hot" : "text-warn")} />}
         </span>
@@ -540,7 +541,7 @@ export function TrialsTable({ selected, look }: { selected: number | null; look?
             <div style={{ height: virt.getTotalSize(), position: "relative" }}>
               {items.map((vi) => {
                 const t = rowAt(vi.index)
-                const isSel = t && (t.number === selected || look?.pins.includes(t.number))
+                const isSel = t && (t.number === selected || look?.pins.has(t.number))
                 return (
                   <div
                     key={vi.key}

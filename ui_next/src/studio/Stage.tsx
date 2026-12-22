@@ -4,7 +4,7 @@ import { cx, fmtDuration, fmtNum, fmtParam } from "../lib/format"
 import type { Filter } from "../lib/query"
 import { objectiveValue } from "../lib/stats"
 import type { Trial } from "../types"
-import { calm, context, FONT, type Paint, setHover, useFonts, useHover, usePaint, useSize } from "./draw"
+import { calm, context, FONT, type Paint, type Pins, setHover, useFonts, useHover, usePaint, useSize } from "./draw"
 import { fieldsOf, qualityOf } from "./fields"
 import { type Axis, buildScene, colourOf, drawLines, type Scene, tracePoly, type View } from "./scene"
 
@@ -45,7 +45,7 @@ const grow = (d: Dots, n: number): Dots => {
   return { x: more(d.x), y: more(d.y), a: more(d.a) }
 }
 
-export function Stage({ view, selected, pins, onPick }: { view: View; selected: number | null; pins: number[]; onPick: (n: number | null, add: boolean) => void }) {
+export function Stage({ view, selected, pins, onPick }: { view: View; selected: number | null; pins: Pins; onPick: (n: number | null, add: boolean) => void }) {
   const { study, objective, matchingSet, isFiltered, setBrush } = useStudy()
   const paint = usePaint()
   const fonts = useFonts()
@@ -224,8 +224,8 @@ export function Stage({ view, selected, pins, onPick }: { view: View; selected: 
       ctx.stroke()
       if (label) tag(ctx, label, x, y, radius + ring + 7, paint, w)
     }
-    pins.forEach((p) => p !== selected && mark(p, paint.strong, `${p}`, 3))
-    if (selected !== null) {
+    pins.forEach((c, p) => (p !== selected || pins.size > 1) && mark(p, c, `${p}`, 3))
+    if (selected !== null && !(pins.size > 1 && pins.has(selected))) {
       const i = index.get(selected)
       if (i !== undefined && scene.place[i] === 1 && view.kind === "scatter") {
         ctx.strokeStyle = paint.hot

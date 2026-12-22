@@ -7,9 +7,10 @@ import { BreakableName } from "../components/BreakableName"
 import { QueryBar } from "../components/QueryBar"
 import { cx } from "../lib/format"
 import type { Study } from "../types"
-import { usePaint } from "./draw"
+import { type Pins, pinColour, usePaint } from "./draw"
 import { Dock } from "./Dock"
 import { fieldsOf } from "./fields"
+import { Help } from "./Help"
 import { Inspector } from "./Inspector"
 import { better, colourOf, type View } from "./scene"
 import { Stage } from "./Stage"
@@ -62,6 +63,8 @@ function Legend({ view }: { view: View }) {
   const { study, objective } = useStudy()
   const paint = usePaint()
   const { legend } = useMemo(() => colourOf(study, view.color, objective, paint), [study, view.color, objective, paint])
+  // Nothing to grade until a trial has a result.
+  if (legend.kind === "ramp" && !study.trials.some((t) => t.state === "Complete")) return null
   if (legend.kind === "ramp")
     return (
       <span className="inline-flex items-center gap-2 text-[13px] text-muted whitespace-nowrap num">
@@ -88,10 +91,17 @@ function Legend({ view }: { view: View }) {
 
 export function StudyScreen({ table, trial, param, actions, onMenu, view, setViewState }: { table: boolean; trial: number | null; param: string | null; actions: ReactNode; onMenu: () => void; view: View; setViewState: (v: Partial<View>) => void }) {
   const { study, objective, setObjective, matching, source, query } = useStudy()
-  const [dockH, setDockH] = useViewState("studio.dockH", 0.36)
-  const [pins, setPins] = useViewState<number[]>(`s${study.id}.studio.pins`, [])
+  const [ownH, setDockH] = useViewState<number | null>("studio.dockHeight", null)
+  // Trials being compared, each with the colour slot it keeps while others come and go.
+  const [cmp, setCmp] = useViewState<[number, number][]>(`s${study.id}.studio.compare`, [])
+  const paint = usePaint()
+  const pins = useMemo<Pins>(() => new Map(cmp.map(([n, k]) => [n, pinColour(paint, k)])), [cmp, paint])
   const { list, by } = fieldsOf(study)
   const presets = useMemo(() => presetsOf(study, objective), [study, objective])
+  const nParams = list.filter((f) => f.group === "Parameter").length
+  const dockH = ownH ?? (nParams <= 4 ? 0.3 : 0.36)
+  // With a single parameter the tile would only repeat the chart.
+  const docked = nParams > 1 || list.some((f) => f.group === "Parameter" && f.kind === "cat")
   const [info, setInfo] = useState(false)
   const mid = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
@@ -125,17 +135,17 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
   const onPick = useCallback(
     (n: number | null, add: boolean) => {
       if (n !== null && add) {
-        setPins((p) => {
-          if (p.includes(n)) return p.filter((x) => x !== n)
+        setCmp((p) => {
+          if (p.some(([x]) => x === n)) return p.filter(([x]) => x !== n)
           // Start from the open trial, so one shift-click gives a comparison.
-          const from = !p.length && trial !== null && trial !== n ? [trial] : p
-          return [...from, n].slice(-5)
+          const from: [number, number][] = !p.length && trial !== null && trial !== n ? [[trial, 0]] : p.slice(-4)
+          return [...from, [n, [0, 1, 2, 3, 4].find((k) => !from.some((x) => x[1] === k)) ?? 0]]
         })
         return
       }
       go(n)
     },
-    [go, setPins, trial],
+    [go, setCmp, trial],
   )
 
   // Links to a parameter (command palette, classic UI) plot it.
@@ -154,7 +164,7 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
       if (k >= 1 && k <= presets.length) chart(presets[k - 1].view)
       else if (e.key === "t" || k === presets.length + 1) show(table ? "overview" : "trials")
       else if (e.key === "Escape") {
-        if (pins.length) setPins([])
+        if (cmp.length) setCmp([])
         else go(null)
       } else if (trial !== null && !table && (e.key === "j" || e.key === "k")) {
         const i = study.trials.findIndex((t) => t.number === trial)
@@ -164,7 +174,7 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
     }
     window.addEventListener("keydown", key)
     return () => window.removeEventListener("keydown", key)
-  }, [presets, chart, show, table, go, trial, study, pins, setPins])
+  }, [presets, chart, show, table, go, trial, study, cmp, setCmp])
 
   const groups = (keep: (f: (typeof list)[number]) => boolean): [string, { id: string; label: string }[]][] =>
     (["Objective", "Parameter", "Trial", "User attribute"] as const).map((g) => [g === "User attribute" ? "User attributes" : g === "Trial" ? "Trial" : `${g}s`, list.filter((f) => f.group === g && keep(f))])
@@ -172,7 +182,7 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
   const fy = by.get(view.y)
   const scatter = view.kind === "scatter"
   const goal = scatter ? (view.y.startsWith("obj:") ? Number(view.y.slice(4)) : null) : null
-  const open = trial !== null || pins.length > 1 || info
+  const open = trial !== null || pins.size > 1 || info
 
   const grip = (e: React.PointerEvent) => {
     const box = mid.current?.getBoundingClientRect()
@@ -199,7 +209,10 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
         <div className="w-[min(560px,40vw)] shrink-0 max-md:w-full max-md:order-last">
           <QueryBar />
         </div>
-        <div className="flex items-center shrink-0 mt-0.5">{actions}</div>
+        <div className="flex items-center shrink-0 mt-0.5">
+          <Help />
+          {actions}
+        </div>
       </header>
       <div className="flex-1 min-h-0 flex relative">
         <div ref={mid} className="flex-1 min-w-0 flex flex-col">
@@ -265,16 +278,18 @@ export function StudyScreen({ table, trial, param, actions, onMenu, view, setVie
           <div className="flex-1 min-h-0 min-w-0">
             <Stage view={view} selected={trial} pins={pins} onPick={onPick} />
           </div>
-          <div className="h-2 -mb-2 relative z-10 cursor-row-resize group touch-none" onPointerDown={grip} onDoubleClick={() => setDockH(0.36)} role="separator" aria-orientation="horizontal" aria-label="Resize the lower panel">
+          {docked && (<>
+          <div className="h-2 -mb-2 relative z-10 cursor-row-resize group touch-none" onPointerDown={grip} onDoubleClick={() => setDockH(null)} role="separator" aria-orientation="horizontal" aria-label="Resize the lower panel">
             <span className="absolute left-1/2 -translate-x-1/2 top-0.5 w-10 h-1 rounded-full bg-line-strong group-hover:bg-accent" />
           </div>
           <div className="shrink-0 border-t border-line pt-1" style={{ height: `${dockH * 100}%` }}>
-            <Dock view={view} setView={setView} selected={trial} />
+            <Dock view={view} setView={setView} selected={trial} pins={pins} />
           </div>
           </>)}
+          </>)}
         </div>
-        <aside className={cx("w-[330px] shrink-0 border-l border-line bg-surface min-h-0", "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl max-lg:max-w-full", !open && (table ? "hidden" : "max-lg:hidden"))}>
-          <Inspector order={table ? source.matching(query) : undefined} selected={trial} pins={pins} onPick={onPick} clearPins={() => setPins([])} />
+        <aside style={{ width: pins.size > 3 ? 90 + pins.size * 78 : 330 }} className={cx("shrink-0 border-l border-line bg-surface min-h-0", "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl max-lg:max-w-full", !open && (table ? "hidden" : "max-lg:hidden"))}>
+          <Inspector order={table ? source.matching(query) : undefined} selected={trial} pins={pins} onPick={onPick} clearPins={() => setCmp([])} />
         </aside>
       </div>
     </div>

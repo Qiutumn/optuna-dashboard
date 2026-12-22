@@ -20,6 +20,15 @@ export const STATES: Record<ThemeMode, Record<TrialState, string>> = {
   light: { Complete: "#2c53b5", Pruned: "#b9c1d4", Fail: "#c62828", Running: "#0077b6", Waiting: "#8b95ae" },
   dark: { Complete: "#93adef", Pruned: "#4a5a8e", Fail: "#ff7f7f", Running: "#5cc8ff", Waiting: "#8a98c2" },
 }
+/** Trials being compared: one colour each, the same in the chart, the tiles, the table and the panel. */
+export type Pins = Map<number, string>
+// Checked as a set, with the accent, for colour-blind and normal vision; blue is last because the dots are blue.
+const PINS: Record<ThemeMode, string[]> = {
+  light: ["#d18125", "#1399b5", "#8a0c8b", "#9568f3", "#0647c1"],
+  dark: ["#b14e24", "#2fa8c5", "#aa36a9", "#a19e1a", "#2766e2"],
+}
+export const pinColour = (paint: Paint, slot: number) => PINS[paint.mode][slot % 5]
+
 const paintFor = (mode: ThemeMode) => ({ mode, ramp: RAMPS[mode], cats: CATS[mode], states: STATES[mode], ...BASE[mode] })
 export type Paint = ReturnType<typeof paintFor>
 const PAINTS: Record<ThemeMode, Paint> = { light: paintFor("light"), dark: paintFor("dark") }

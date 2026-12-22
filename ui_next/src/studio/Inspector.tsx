@@ -9,7 +9,7 @@ import { cx, fmtDate, fmtDuration, fmtNum, fmtParam } from "../lib/format"
 import { similarTrials, unit } from "../lib/insights"
 import { constantParams, objectiveValue, quantiles, sign } from "../lib/stats"
 import type { ParamValue, Study, Trial, TrialState } from "../types"
-import { setHover, usePaint } from "./draw"
+import { type Pins, setHover, usePaint } from "./draw"
 import { fieldsOf, qualityOf, stepOf } from "./fields"
 
 const py = (v: ParamValue | string) => (typeof v === "boolean" ? (v ? "True" : "False") : v === null ? "None" : typeof v === "number" ? String(v) : JSON.stringify(v))
@@ -72,7 +72,7 @@ function States() {
   const { study } = useStudy()
   const paint = usePaint()
   const has = ORDER.filter((s) => study.stateCounts[s])
-  if (has.length < 2) return null
+  if (has.length < 2 && has[0] === "Complete") return null
   return (
     <div className="mt-5">
       <div className="flex gap-0.5 h-2">
@@ -208,6 +208,7 @@ function Settings({ t, limit }: { t: Trial; limit?: number }) {
           </div>
         ))}
       </div>
+      {shown.some((r) => r.band) && <p className="mt-2.5 text-[13px] text-faint">Shaded: where the best 10% of trials landed.</p>}
       {limit && rows.length > limit && (
         <button type="button" className="mt-2 text-accent font-semibold cursor-pointer" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${rows.length}`}
@@ -309,77 +310,103 @@ function OneTrial({ t, order, onPick, pinned }: { t: Trial; order: Trial[]; onPi
   )
 }
 
-/** Trials side by side, settings that differ first. */
-function Compare({ trials, onPick, clear }: { trials: Trial[]; onPick: (n: number | null, add: boolean) => void; clear: () => void }) {
+/** Trials side by side: where each one sits in every setting that differs, then what they share. */
+function Compare({ trials, pins, onPick, clear }: { trials: Trial[]; pins: Pins; onPick: (n: number | null, add: boolean) => void; clear: () => void }) {
   const { study, objective } = useStudy()
-  const rows = study.params
-    .map((def, i) => ({ name: def.name, vs: trials.map((t) => t.params[i]) }))
-    .filter((r) => r.vs.some((v) => v !== null && v !== undefined))
-    .map((r) => ({ ...r, differ: new Set(r.vs.map(String)).size > 1 }))
-    .sort((a, b) => Number(b.differ) - Number(a.differ))
+  const rows = useMemo(() => {
+    const imp = new Map(study.importance[objective] ?? study.importance[0] ?? [])
+    return study.params
+      .map((def, i) => ({ def, vs: trials.map((t) => t.params[i]) }))
+      .filter((r) => r.vs.some((v) => v !== null && v !== undefined))
+      .map((r) => ({ ...r, differ: new Set(r.vs.map(String)).size > 1 }))
+      .sort((a, b) => (imp.get(b.def.name) ?? -1) - (imp.get(a.def.name) ?? -1))
+  }, [study, objective, trials])
+  const differ = rows.filter((r) => r.differ)
+  const same = rows.filter((r) => !r.differ)
   const s = sign(study.directions[objective])
   const best = Math.min(...trials.map((t) => s * (objectiveValue(t, objective) ?? s * 1e308)))
-  const cell = "py-1.5 pr-3 text-left align-top"
+  const cols = { gridTemplateColumns: `repeat(${trials.length}, minmax(${trials.length > 3 ? 72 : 84}px, 1fr))` }
   return (
     <div className="h-full overflow-y-auto p-5">
       <div className="flex items-center">
         <h2 className="font-bold text-[20px] mr-auto">Compare {trials.length} trials</h2>
-        <button type="button" className="btn icon plain" onClick={clear} aria-label="Stop comparing">
+        <button type="button" className="btn icon plain" onClick={clear} aria-label="Stop comparing" title="Stop comparing (Esc)">
           <X className="size-4" />
         </button>
       </div>
-      <div className="overflow-x-auto mt-3 -mr-5">
-        <table className="num border-collapse">
-          <thead>
-            <tr>
-              {trials.map((t) => (
-                <th key={t.number} className={cx(cell, "min-w-[86px] font-semibold")}>
-                  <button type="button" className="hover:text-bad cursor-pointer inline-flex items-center gap-1" onClick={() => onPick(t.number, true)} onPointerEnter={() => setHover(t.number)} onPointerLeave={() => setHover(null)} title="Remove from the comparison">
-                    {t.number} <X className="size-3.5 text-faint" />
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {study.objectiveNames.map((n, k) => (
-              <Rows key={n} name={n} n={trials.length}>
-                {trials.map((t) => {
-                  const v = objectiveValue(t, k)
-                  return (
-                    <td key={t.number} className={cx(cell, "pt-0 font-bold text-[16px]", k === objective && v !== null && s * v === best && "text-hot")}>
-                      {fmtNum(v, 5)}
-                    </td>
-                  )
-                })}
-              </Rows>
-            ))}
-            {rows.map((r) => (
-              <Rows key={r.name} name={r.name} n={trials.length}>
-                {r.vs.map((v, k) => (
-                  <td key={trials[k].number} className={cx(cell, "pt-0", r.differ ? "font-semibold" : "text-faint")}>
+      <div className="overflow-x-auto mt-3 pb-1.5 num">
+        <div className="grid gap-x-2 min-w-fit" style={cols}>
+          {trials.map((t) => (
+            <button
+              key={t.number}
+              type="button"
+              className="group flex items-center gap-1.5 h-8 font-semibold cursor-pointer text-left"
+              onClick={() => onPick(t.number, true)}
+              onPointerEnter={() => setHover(t.number)}
+              onPointerLeave={() => setHover(null)}
+              title="Remove from the comparison"
+            >
+              <span className="size-3 rounded-full shrink-0" style={{ background: pins.get(t.number) }} />
+              {t.number}
+              <X className="size-3.5 text-faint group-hover:text-bad" />
+            </button>
+          ))}
+        </div>
+        {study.objectiveNames.map((n, k) => (
+          <div key={n} className="mt-2 min-w-fit">
+            <div className="text-[13px] text-muted">{n}</div>
+            <div className="grid gap-x-2" style={cols}>
+              {trials.map((t) => {
+                const v = objectiveValue(t, k)
+                return (
+                  <span key={t.number} className={cx("font-bold text-[17px]", k === objective && v !== null && s * v === best && "text-hot")}>
+                    {v === null ? <span className="font-normal text-[14px] text-faint">{STATE_LABEL[t.state]}</span> : fmtNum(v, 5)}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+        {differ.length > 0 && <H>What differs</H>}
+        <div className="grid gap-3.5 min-w-fit">
+          {differ.map(({ def, vs }) => (
+            <div key={def.name}>
+              <div className="text-[13px] text-muted [overflow-wrap:anywhere]">{def.name}</div>
+              <div className="grid gap-x-2" style={cols}>
+                {vs.map((v, k) => (
+                  <span key={trials[k].number} className="font-semibold [overflow-wrap:anywhere]">
                     {fmtParam(v)}
-                  </td>
+                  </span>
                 ))}
-              </Rows>
-            ))}
-          </tbody>
-        </table>
+              </div>
+              {def.type !== "categorical" && (
+                <div className="relative h-1.5 mt-1.5 mx-1.5 rounded-full bg-surface-3" title={`${fmtParam(def.low)} to ${fmtParam(def.high)}`}>
+                  {vs.map((v, k) => {
+                    const u = unit(def, v)
+                    return u === null ? null : <span key={trials[k].number} className="absolute top-1/2 size-3 -mt-1.5 -ml-1.5 rounded-full ring-2 ring-surface" style={{ left: `${u * 100}%`, background: pins.get(trials[k].number) }} />
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
-      <p className="text-faint text-[13px] mt-4">Shift-click dots to add or remove trials. Settings that are the same in all of them are grey.</p>
+      {same.length > 0 && (
+        <>
+          <H>The same in all</H>
+          <dl className="grid gap-1">
+            {same.map(({ def, vs }) => (
+              <div key={def.name} className="flex justify-between gap-3 text-muted">
+                <dt className="[overflow-wrap:anywhere]">{def.name}</dt>
+                <dd className="num text-right [overflow-wrap:anywhere]">{fmtParam(vs[0])}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
     </div>
   )
 }
-const Rows = ({ name, n, children }: { name: string; n: number; children: ReactNode }) => (
-  <>
-    <tr className="border-t border-line">
-      <td colSpan={n} className="pt-1.5 text-[13px] text-muted">
-        {name}
-      </td>
-    </tr>
-    <tr>{children}</tr>
-  </>
-)
 
 /** A filter or a dragged box is active: what sets these trials apart from the rest. */
 function Selection({ onPick }: { onPick: (n: number, add: boolean) => void }) {
@@ -484,11 +511,11 @@ function Selection({ onPick }: { onPick: (n: number, add: boolean) => void }) {
   )
 }
 
-export function Inspector({ order, selected, pins, onPick, clearPins }: { /** what previous and next step through */ order?: Trial[]; selected: number | null; pins: number[]; onPick: (n: number | null, add: boolean) => void; clearPins: () => void }) {
+export function Inspector({ order, selected, pins, onPick, clearPins }: { /** what previous and next step through */ order?: Trial[]; selected: number | null; pins: Pins; onPick: (n: number | null, add: boolean) => void; clearPins: () => void }) {
   const { study, isFiltered } = useStudy()
   const t = selected === null ? undefined : study.trials.find((x) => x.number === selected)
-  const cmp = pins.map((n) => study.trials.find((x) => x.number === n)).filter((x) => x !== undefined)
-  if (cmp.length > 1) return <Compare trials={cmp} onPick={onPick} clear={clearPins} />
-  if (t) return <OneTrial t={t} order={order ?? study.trials} onPick={onPick} pinned={pins.includes(t.number)} />
+  const cmp = [...pins.keys()].map((n) => study.trials.find((x) => x.number === n)).filter((x) => x !== undefined)
+  if (cmp.length > 1) return <Compare trials={cmp} pins={pins} onPick={onPick} clear={clearPins} />
+  if (t) return <OneTrial t={t} order={order ?? study.trials} onPick={onPick} pinned={pins.has(t.number)} />
   return <div className="h-full overflow-y-auto">{isFiltered ? <Selection onPick={onPick} /> : <Summary onPick={onPick} />}</div>
 }
