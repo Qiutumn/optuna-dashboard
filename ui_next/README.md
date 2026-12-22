@@ -117,7 +117,27 @@ Regenerate the demo data (needs the repo's Python env with Optuna):
 python ui_next/scripts/generate_data.py
 ```
 
-## What's different
+## Recorder: a second UI on the same data
+
+`recorder.html` is a separate take on the dashboard, built and served next to the classic one
+(`/recorder.html`; each UI links to the other in its header). It shares the backend, the query
+language, the filters and trial editing. A study is drawn like a strip-chart recording: the
+objective on top, one lane per parameter below, all on the same trial axis, so you can see which
+settings moved when the result improved.
+
+| View | What it answers |
+| --- | --- |
+| **Record** | What happened? The title states the result in a sentence. The right margin shows where the best 10% of trials landed in each lane, with the range worth searching next. Drag across a lane to filter, click a lane name to enlarge it, press play to replay the study. The side panel lists findings, or the selected trial; `p` pins trials to compare them. |
+| **Trade-offs** | Which trial on the Pareto front suits me? Weigh the objectives and the front is re-ranked (multi-objective studies only). |
+| **What if** | What would these settings score? A Gaussian process fitted in the browser (web worker, up to 220 trials) predicts the result while you drag any setting, with its uncertainty and its score on held-out trials. It can propose a safe bet or a gamble as `enqueue_trial` code. |
+| **Next run** | What should I search next? Every range is narrowed, widened, fixed or kept from the evidence; adjust it by dragging and copy the result as Python. |
+| **Trials** | The virtualized table from the classic UI. |
+
+* Advice needs 20 completed trials. Failed, pruned and queued trials are never used as results.
+* What-if predictions are only as good as the "How far to trust it" score shown beside them.
+* Links to classic tabs work: `#/study/3/params?param=lr` opens that lane in the Record.
+
+## What's different in the classic UI
 
 | Area | Before | Now |
 | --- | --- | --- |
@@ -140,6 +160,8 @@ src/
   lib/trialSource  paginated trial API shape (offset/limit/filter/sort) over embedded data
   app/             hash router, theme, per-study state (query, brush filters, sort)
   components/      Chart (ECharts host), QueryBar, CommandPalette, TrialDrawer, ui primitives
+  recorder/        the Recorder UI: model.ts (findings, search-space advice), gp.ts (Gaussian
+                   process + worker), paint.ts (canvas helpers), one file per view
   pages/           StudyList, Overview, TrialsTable, ParamExplorer, Explore
 ```
 

@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Same token names as index.css, so components shared with the other UI take this look. */
+@theme {
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-bg: #eaf1ef;
+  --color-surface: #ffffff;
+  --color-surface-2: #f3f8f6;
+  --color-surface-3: #e1ebe8;
+  --color-line: #d5e2de;
+  --color-line-strong: #afc4be;
+  --color-fg: #10232b;
+  --color-muted: #47606a;
+  --color-faint: #647c85;
+  --color-accent: #124c7d;
+  --color-accent-soft: #dce9f1;
+  --color-pen: #d9480f;
+  --color-ok: #12795a;
+  --color-warn: #96650a;
+  --color-bad: #b4232c;
+  --color-run: #1f6fd1;
+  --color-wait: #7c9099;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg: #0c1517;
+  --color-surface: #121e20;
+  --color-surface-2: #17262a;
+  --color-surface-3: #203338;
+  --color-line: #20343a;
+  --color-line-strong: #3a555d;
+  --color-fg: #e4efed;
+  --color-muted: #a3b8ba;
+  --color-faint: #7f979b;
+  --color-accent: #8fd0dc;
+  --color-accent-soft: #1b3a42;
+  --color-pen: #f59355;
+  --color-ok: #5cc79f;
+  --color-warn: #e0b055;
+  --color-bad: #f2838a;
+  --color-run: #7fb2f5;
+  --color-wait: #7f979b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+input:focus-visible {
+  outline: none;
+}
+
+/* One family, two widths: normal for reading, condensed for names, numbers and axis text. */
+.cond,
+.num,
+.font-mono {
+  font-family: var(--font-sans);
+  font-stretch: 82%;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+code,
+pre,
+textarea.font-mono {
+  font-family: var(--font-mono);
+  font-stretch: 100%;
+}
+.verdict {
+  font-stretch: 88%;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+::selection {
+  background: color-mix(in oklab, var(--color-accent) 28%, transparent);
+}
+
+/* A control: quiet box, clear pressed state. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 4px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  font-weight: 550;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--color-surface-3);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.btn.solid {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-surface);
+}
+.btn.solid:hover {
+  background: color-mix(in oklab, var(--color-accent) 86%, var(--color-fg));
+}
+.btn.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+.btn.quiet:hover {
+  background: var(--color-surface-3);
+  color: var(--color-fg);
+}
+.btn.icon {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.field {
+  height: 30px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+  padding: 0 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.field:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+.skeleton {
+  background: var(--color-surface-3);
+  border-radius: 3px;
+}
+[cmdk-item][data-selected="true"] {
+  background: var(--color-surface-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

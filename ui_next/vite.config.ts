@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
+        // Two UIs over the same data layer: index.html and recorder.html.
+        input: ["index.html", "recorder.html"],
         output: {
           manualChunks: { echarts: ["echarts"] },
         },

@@ -73,7 +73,7 @@ export function QueryBar({ compact = false }: { compact?: boolean }) {
               }
             }}
             spellCheck={false}
-            placeholder={`Filter trials — e.g. ${study.objectiveNames[0]}<${fmtNum(study.bestTrials[0]?.values?.[0] ?? 1, 2)}  ${study.params[0]?.name}:…  state:complete  -pruned`}
+            placeholder={`Filter trials — e.g. ${study.objectiveNames[0]}<${fmtNum(study.bestTrials[0]?.values?.[0] ?? 1, 2)}  ${study.params[0] ? `${study.params[0].name}:…  ` : ""}state:complete  -pruned`}
             className="flex-1 min-w-0 bg-transparent outline-none font-mono text-[12.5px] placeholder:font-sans placeholder:text-faint"
           />
           <span className="text-xs text-muted whitespace-nowrap num">

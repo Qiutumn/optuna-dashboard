@@ -55,6 +55,13 @@ export function Shell({
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {right}
+          <a
+            href={`./recorder.html${window.location.hash}`}
+            title="Open this page in the Recorder UI"
+            className="hidden md:inline-flex items-center h-8 px-2.5 rounded-md text-[13px] text-muted hover:text-fg hover:bg-surface-3"
+          >
+            Recorder
+          </a>
           <button
             type="button"
             onClick={onOpenPalette}
