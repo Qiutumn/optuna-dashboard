@@ -9,7 +9,7 @@ import { cx, fmtNum, fmtParam } from "../lib/format"
 import type { Filter } from "../lib/query"
 import { constantParams, histogram, objectiveValue, quantiles, sign } from "../lib/stats"
 import type { ParamDef, Study, Trial } from "../types"
-import { lanePos, orderedParams, profile, proposeSpace, quality, type SpaceRow, step, valueAt } from "./model"
+import { lanePos, MIN_DONE, orderedParams, profile, proposeSpace, quality, type SpaceRow, step, valueAt } from "./model"
 import { canvasColors, context, setHover, ticks, useHover, usePalette, useSize } from "./paint"
 import { go } from "./route"
 
@@ -604,7 +604,8 @@ function Ruler({ x, w, play }: { x: X; w: number; play: Playback }) {
   )
 }
 
-function Legend() {
+function Legend({ study, suggested }: { study: Study; suggested: boolean }) {
+  const n = study.stateCounts
   const { ramp } = usePalette()
   const item = (mark: ReactNode, label: string) => (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -623,11 +624,12 @@ function Legend() {
         </span>
         top 2%
       </span>
-      {item(<span className="w-4 h-0.5 bg-pen" />, "best so far")}
-      {item(<span className="size-1 bg-line-strong" />, "pruned")}
-      {item(<span className="size-1.5 bg-bad" />, "failed")}
-      {item(<span className="size-2.5 rounded-full border-[1.5px] border-run" />, "running")}
-      {item(<span className="w-1.5 h-3 border-2 border-l-0 border-pen" />, "suggested range")}
+      {study.directions.length === 1 && item(<span className="w-4 h-0.5 bg-pen" />, "best so far")}
+      {!!n.Pruned && item(<span className="size-1 bg-line-strong" />, "pruned")}
+      {!!n.Fail && item(<span className="size-1.5 bg-bad" />, "failed")}
+      {!!n.Running && item(<span className="size-2.5 rounded-full border-[1.5px] border-run" />, "running")}
+      {!!n.Waiting && item(<span className="size-2.5 rounded-full border-[1.5px] border-faint" />, "queued")}
+      {suggested && item(<span className="w-1.5 h-3 border-2 border-l-0 border-pen" />, "suggested range")}
     </div>
   )
 }
@@ -656,7 +658,13 @@ export function Record({ whole, play, selected: opened, param, pins: pinned, lit
   const shown = params.filter((p) => showConst || !constant.has(p.def.name))
   const maxImp = Math.max(0.0001, ...params.map((p) => p.imp ?? 0))
   const nObj = study.directions.length
-  const objH = nObj === 1 ? (narrow ? 170 : 212) : nObj === 2 ? 128 : 96
+  // With few parameters the tracks grow to use the page: the objective first, then the lanes.
+  const baseH = nObj === 1 ? (narrow ? 170 : 212) : nObj === 2 ? 128 : 96
+  const room = Math.max(0, size.h - 92 - nObj * baseH - shown.reduce((a, p) => a + (tall.includes(p.def.name) ? 190 : 60), 0))
+  const objH = baseH + Math.floor(Math.min(baseH * 0.9, (room * 0.6) / nObj))
+  const laneH = 60 + Math.floor(Math.min(50, (room - nObj * (objH - baseH)) / Math.max(1, shown.length)))
+  // Clipping the worst 5% only makes sense once there are enough results.
+  const few = quality(whole, objective).ranked.length < MIN_DONE
 
   const focus = param ?? lit
   useEffect(() => {
@@ -675,9 +683,11 @@ export function Record({ whole, play, selected: opened, param, pins: pinned, lit
         <div className="flex-1 min-w-64">
           <QueryBar />
         </div>
-        <button type="button" className="btn !h-9" aria-pressed={full} onClick={() => setFull(!full)} title="The worst 5% of results are squeezed against the edge by default">
-          {full ? "Focus on good results" : "Show full scale"}
-        </button>
+        {!few && (
+          <button type="button" className="btn !h-9" aria-pressed={full} onClick={() => setFull(!full)} title="The worst 5% of results are squeezed against the edge by default">
+            {full ? "Focus on good results" : "Show full scale"}
+          </button>
+        )}
       </div>
       <div ref={ref} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" style={{ "--gut": `${gut}px` } as React.CSSProperties}>
         {size.w > 0 && (
@@ -685,7 +695,7 @@ export function Record({ whole, play, selected: opened, param, pins: pinned, lit
             <div className="sticky top-0 z-10">
               <Ruler x={x} w={w} play={play} />
               {study.directions.map((_, k) => (
-                <ObjectiveTrack key={study.objectiveNames[k]} {...shared} study={study} obj={k} h={objH} full={full} active={k === objective} onPick={nObj > 1 ? () => setObjective(k) : undefined} />
+                <ObjectiveTrack key={study.objectiveNames[k]} {...shared} study={study} obj={k} h={objH} full={full || few} active={k === objective} onPick={nObj > 1 ? () => setObjective(k) : undefined} />
               ))}
             </div>
             {shown.map(({ def, i, imp }) => {
@@ -700,7 +710,7 @@ export function Record({ whole, play, selected: opened, param, pins: pinned, lit
                   i={i}
                   imp={imp}
                   maxImp={maxImp}
-                  h={open ? 190 : 60}
+                  h={open ? 190 : laneH}
                   open={open}
                   lit={lit === def.name}
                   space={space.get(def.name)}
@@ -710,7 +720,7 @@ export function Record({ whole, play, selected: opened, param, pins: pinned, lit
               )
             })}
             <div className="px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <Legend />
+              <Legend study={whole} suggested={[...space.values()].some((r) => r.action === "narrow")} />
               {constant.size > 0 && (
                 <button type="button" className="btn quiet !h-7" onClick={() => setShowConst(!showConst)}>
                   {showConst ? "Hide" : "Show"} {constant.size} {constant.size === 1 ? "parameter that never varies" : "parameters that never vary"}

@@ -216,7 +216,7 @@ export function Tradeoffs({ selected, pins, togglePin }: { selected: number | nu
           </div>
           <div className="px-4 pt-4 pb-6">
             <h2 className="font-semibold text-[15px] mb-1">
-              The {front.length} trials on the front, best match first
+              {front.length === 1 ? "The only trial on the front" : `The ${front.length} trials on the front, best match first`}
             </h2>
             <div className="overflow-x-auto">
               <table className="cond w-full max-w-[1100px]">

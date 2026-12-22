@@ -1,5 +1,5 @@
 import { Pin, Search } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { BreakableName } from "../components/BreakableName"
 import { RulesPanel, StudyActions } from "../components/StudyMarks"
 import { loadStudy } from "../data/source"
@@ -16,8 +16,19 @@ import { hrefTo } from "./route"
 /** All studies as strips from the recorder: each row is the study's own objective track. */
 
 const MAX_STRIP = 20_000
-// One study at a time: a strip is a preview and must not flood the backend.
-let queue: Promise<unknown> = Promise.resolve()
+// A few studies at a time: a strip is a preview and must not flood the backend.
+const PARALLEL = 4
+let active = 0
+const waiting: (() => Promise<void>)[] = []
+function pump() {
+  while (active < PARALLEL && waiting.length) {
+    active++
+    waiting.shift()?.().finally(() => {
+      active--
+      pump()
+    })
+  }
+}
 const strips = new Map<string, Study>()
 function useStrip(s: StudySummary, visible: boolean): Study | null {
   const key = `${s.id}|${s.nTrials}|${s.lastActivity}`
@@ -25,7 +36,7 @@ function useStrip(s: StudySummary, visible: boolean): Study | null {
   useEffect(() => {
     if (!visible || strips.has(key) || s.nTrials === 0 || s.nTrials > MAX_STRIP) return
     let alive = true
-    queue = queue.then(async () => {
+    waiting.push(async () => {
       if (!alive) return
       try {
         const st = await loadStudy(s.id)
@@ -36,6 +47,7 @@ function useStrip(s: StudySummary, visible: boolean): Study | null {
         /* the row keeps its summary numbers */
       }
     })
+    pump()
     return () => {
       alive = false
     }
@@ -109,6 +121,11 @@ const TREND: Record<string, { label: string; cls: string }> = {
 function Row({ s, mark }: { s: StudySummary; mark: StudyMark }) {
   const ref = useRef<HTMLDivElement>(null)
   const [seen, setSeen] = useState(false)
+  // Rows on the first screen load at once; the observer only reports after a painted frame.
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect()
+    if (r && r.top < window.innerHeight + 200 && r.bottom > -200) setSeen(true)
+  }, [])
   useEffect(() => {
     const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: "200px" })
     if (ref.current) io.observe(ref.current)

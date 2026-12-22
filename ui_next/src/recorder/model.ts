@@ -304,8 +304,11 @@ export function verdict(study: Study, obj: number): Verdict {
     const since = ranked.filter((t) => t.number > lastJoin).length
     const flat = since > Math.max(50, ranked.length * 0.3)
     return {
-      text: `${front.length} of ${ranked.length.toLocaleString()} trials are on the Pareto front, ${since === 0 ? "including the latest" : `and the last one joined ${since.toLocaleString()} ${since === 1 ? "trial" : "trials"} ago`}`,
-      trend: flat ? "flat" : since > ranked.length * 0.12 ? "slowing" : "improving",
+      text:
+        front.length === 1
+          ? `Trial ${lastJoin.toLocaleString()} is alone on the Pareto front after ${ranked.length.toLocaleString()} completed ${ranked.length === 1 ? "trial" : "trials"}`
+          : `${front.length} of ${ranked.length.toLocaleString()} trials are on the Pareto front, ${since === 0 ? "including the latest" : `and the last one joined ${since.toLocaleString()} ${since === 1 ? "trial" : "trials"} ago`}`,
+      trend: ranked.length < MIN_DONE ? "none" : flat ? "flat" : since > Math.max(10, ranked.length * 0.12) ? "slowing" : "improving",
       since,
       bestNumber: null,
     }
@@ -313,11 +316,13 @@ export function verdict(study: Study, obj: number): Verdict {
   const best = study.bestTrials[0]
   const since = ranked.filter((t) => t.number > best.number).length
   const v = fmtNum(objectiveValue(best, obj), 5)
-  const trend = ranked.length < MIN_DONE ? "none" : since > Math.max(40, ranked.length * 0.3) ? "flat" : since > ranked.length * 0.12 ? "slowing" : "improving"
+  const trend = ranked.length < MIN_DONE ? "none" : since > Math.max(40, ranked.length * 0.3) ? "flat" : since > Math.max(10, ranked.length * 0.12) ? "slowing" : "improving"
   const text =
-    since === 0
+    ranked.length < MIN_DONE
+      ? `Best ${name} after ${ranked.length} completed ${ranked.length === 1 ? "trial" : "trials"} is ${v}, from trial ${best.number.toLocaleString()}`
+      : since === 0
       ? `${name} is at its best yet: ${v}, from the latest completed trial`
-      : `${name} reached ${v} at trial ${best.number.toLocaleString()} and has not improved in the ${since.toLocaleString()} completed since`
+      : `${name} reached ${v} at trial ${best.number.toLocaleString()} and ${since === 1 ? "the one trial completed since did not beat it" : `has not improved in the ${since.toLocaleString()} completed since`}`
   return { text, trend, since, bestNumber: best.number }
 }
 
@@ -410,7 +415,8 @@ export function findings(study: Study, obj: number, now: number): Finding[] {
         param: inert[0].def.name,
       })
 
-    if (study.directions.length === 1) {
+    // Both compare the best trial with its peers, which says little until there are plenty of them.
+    if (study.directions.length === 1 && done >= 80) {
       const best = ranked[0]
       const near = similarTrials(study, best, 8)
       if (near.length === 8) {
@@ -425,8 +431,8 @@ export function findings(study: Study, obj: number, now: number): Finding[] {
       // A nearly-as-good trial that is much cheaper.
       const [mid] = quantiles(ranked.map(val), [0.5])
       const tol = Math.abs(mid - val(best)) * 0.15
-      const cheap = ranked.filter((t) => Math.abs(val(t) - val(best)) <= tol && dur(t) > 0).sort((a, b) => dur(a) - dur(b))[0]
-      if (cheap && dur(cheap) < dur(best) * 0.6)
+      const cheap = ranked.filter((t) => Math.abs(val(t) - val(best)) <= tol && (top.get(t.number) ?? 1) <= 0.05 && dur(t) > 0).sort((a, b) => dur(a) - dur(b))[0]
+      if (cheap && dur(best) >= 1 && dur(cheap) < dur(best) * 0.6)
         out.push({
           id: "cheap",
           title: `Trial ${cheap.number.toLocaleString()} is almost as good and ${(dur(best) / dur(cheap)).toFixed(1)}× faster`,
