@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
+        // Two UIs over the same data layer: the classic one and the Studio.
+        input: ["index.html", "studio.html"],
         output: {
           manualChunks: { echarts: ["echarts"] },
         },

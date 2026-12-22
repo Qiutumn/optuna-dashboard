@@ -77,6 +77,9 @@ export function Shell({
           >
             <Search className="size-4" />
           </button>
+          <a href={`./studio.html${window.location.hash}`} className="h-8 px-2.5 grid place-items-center rounded-md text-[12.5px] font-medium text-muted hover:text-fg hover:bg-surface-2">
+            Studio
+          </a>
           <button
             type="button"
             onClick={() => setTheme(mode === "dark" ? "light" : "dark")}

@@ -65,6 +65,8 @@ export function finalizeStudy(
     stateCounts[t.state]++
     for (const k in flattenAttrs(t.userAttrs)) uaKeys.add(k)
     if (t.intermediate.length) hasIntermediate = true
+    // A queued trial has no start time yet; the placeholder must not count as activity.
+    if (t.state === "Waiting") continue
     if (t.start < first) first = t.start
     const e = t.end ?? t.start
     if (e > last) last = e

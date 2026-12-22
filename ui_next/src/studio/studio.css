@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Same token names as index.css, so the shared table, query bar, palette and editor take this look.
+   One deep blue field (the studies), white working surfaces, one sharp accent (the best trial). */
+@theme {
+  --font-sans: "Red Hat Text Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Red Hat Display Variable", "Red Hat Text Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Red Hat Text Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-side: #0b1f4b;
+  --color-side-2: #15306b;
+  --color-side-fg: #ffffff;
+  --color-side-muted: #a9b9e0;
+
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f3f5fa;
+  --color-surface-3: #e6eaf4;
+  --color-line: #e1e5ef;
+  --color-line-strong: #c6cde0;
+  --color-fg: #0b1631;
+  --color-muted: #4b5776;
+  --color-faint: #6d7895;
+  --color-accent: #2450bf;
+  --color-accent-soft: #e4ebfc;
+  --color-hot: #d8004f;
+  --color-hot-soft: #fde6ee;
+  --color-ok: #0a7d3c;
+  --color-warn: #a86400;
+  --color-bad: #c62828;
+  --color-run: #0077b6;
+  --color-wait: #6d7895;
+}
+
+.dark {
+  --color-side: #0a1a42;
+  --color-side-2: #17264f;
+  --color-bg: #0e1838;
+  --color-surface: #0e1838;
+  --color-surface-2: #152148;
+  --color-surface-3: #1f2d5c;
+  --color-line: #1f2c56;
+  --color-line-strong: #34457c;
+  --color-fg: #f0f3fc;
+  --color-muted: #b0bcde;
+  --color-faint: #8a98c2;
+  --color-accent: #8fb0ff;
+  --color-accent-soft: #20326b;
+  --color-hot: #ff5c93;
+  --color-hot-soft: #43183a;
+  --color-ok: #4fd18b;
+  --color-warn: #ffc14d;
+  --color-bad: #ff7f7f;
+  --color-run: #5cc8ff;
+  --color-wait: #8a98c2;
+}
+
+:root {
+  color-scheme: light;
+}
+.dark {
+  color-scheme: dark;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+.side {
+  background: var(--color-side);
+  color: var(--color-side-fg);
+  scrollbar-color: var(--color-side-2) transparent;
+}
+.side * {
+  scrollbar-color: var(--color-side-2) transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.side :focus-visible {
+  outline-color: #fff;
+}
+::selection {
+  background: color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--color-fg);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+.btn:hover {
+  background: var(--color-surface-3);
+}
+.btn[aria-pressed="true"],
+.btn.primary {
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+.btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.btn.icon {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.btn.plain {
+  background: transparent;
+}
+.btn.plain:hover {
+  background: var(--color-surface-2);
+}
+
+/* Axis and colour pickers read as words in a sentence, not as form fields. */
+.pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding-left: 10px;
+  border-radius: 8px;
+  background: var(--color-surface-2);
+  font-size: 13px;
+  color: var(--color-faint);
+  min-width: 0;
+}
+.pick:hover {
+  background: var(--color-surface-3);
+}
+.pick select {
+  appearance: none;
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  font-weight: 600;
+  padding: 0 26px 0 6px;
+  height: 32px;
+  max-width: 150px;
+  text-overflow: ellipsis;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pick select option {
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+.pick svg {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.5;
+  }
+}
+.skeleton {
+  background: var(--color-surface-2);
+  border-radius: 10px;
+  animation: breathe 1.4s ease-in-out infinite;
+}
+[cmdk-item][data-selected="true"] {
+  background: var(--color-surface-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The filter bar marks focus on its own border. */
+label input:focus-visible,
+.focus-within\:border-accent input:focus-visible {
+  outline: none;
+}

@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import Fuse from "fuse.js"
 import { ArrowDown, ArrowUp, ChevronRight, ChevronsLeftRight, ChevronsRightLeft, Columns3, Crown, Loader2, Search } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
 import { useViewState } from "../app/viewState"
@@ -165,8 +166,11 @@ function ColumnPicker({
   setAttrs,
   constant,
   tree,
+  up = false,
 }: {
   study: Study
+  /** open above the button */
+  up?: boolean
   params: string[]
   setParams: (p: string[]) => void
   attrs: string[]
@@ -207,7 +211,7 @@ function ColumnPicker({
         <span className="text-faint num">{params.length + attrs.length}</span>
       </Button>
       {open && (
-        <div className="absolute right-0 z-40 mt-1 w-80 rounded-lg border border-line-strong bg-surface shadow-xl">
+        <div className={cx("absolute right-0 z-40 w-80 rounded-lg border border-line-strong bg-surface shadow-xl", up ? "bottom-full mb-1" : "mt-1")}>
           <div className="p-2 border-b border-line">
             <label className="flex items-center gap-2 h-8 px-2 rounded-md bg-surface-2">
               <Search className="size-3.5 text-faint" />
@@ -286,7 +290,9 @@ function ColumnPicker({
  * TrialSource as they scroll into view (no pagination controls), and
  * sorting/filtering happen at the source like a real paginated API.
  */
-export function TrialsTable({ selected }: { selected: number | null }) {
+/** `slot`: shown inside another panel, which already has the filter bar; the column picker goes into that element. */
+export function TrialsTable({ selected, slot }: { selected: number | null; slot?: HTMLElement | null }) {
+  const embedded = slot !== undefined
   const { study, source, query, sort, setSort, matching } = useStudy()
   // Parameters / attributes that never vary carry no information: hidden until picked by hand.
   const constParams = useMemo(() => constantParams(study), [study])
@@ -405,16 +411,22 @@ export function TrialsTable({ selected }: { selected: number | null }) {
 
   const stickyCls = "sticky z-10 bg-inherit"
 
-  return (
-    <div className="h-full flex flex-col gap-3 p-4 min-h-0">
-      <div className="flex items-start gap-2">
-        <div className="flex-1 min-w-0">
-          <QueryBar />
-        </div>
-        <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} constant={new Set([...constParams, ...constAttrs])} tree={tree} />
-      </div>
+  const picker = <ColumnPicker study={study} params={params} setParams={setParams} attrs={attrs} setAttrs={setAttrs} constant={new Set([...constParams, ...constAttrs])} tree={tree} up={embedded} />
 
-      <div className="flex-1 min-h-0 rounded-xl border border-line bg-surface overflow-hidden flex flex-col">
+  return (
+    <div className={cx("h-full flex flex-col min-h-0", !embedded && "gap-3 p-4")}>
+      {embedded ? (
+        slot && createPortal(picker, slot)
+      ) : (
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            <QueryBar />
+          </div>
+          {picker}
+        </div>
+      )}
+
+      <div className={cx("flex-1 min-h-0 bg-surface overflow-hidden flex flex-col", !embedded && "rounded-xl border border-line")}>
         <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto relative">
           <div style={{ width: totalWidth, minWidth: "100%" }}>
             {/* header */}
@@ -503,7 +515,7 @@ export function TrialsTable({ selected }: { selected: number | null }) {
             {total === 0 && <div className="py-16 text-center text-faint">No trials match this filter.</div>}
           </div>
         </div>
-        <footer className="h-8 shrink-0 flex items-center gap-3 px-3 border-t border-line text-[11.5px] text-muted bg-surface-2">
+        <footer className={cx(embedded && "hidden!", "h-8 shrink-0 flex items-center gap-3 px-3 border-t border-line text-[11.5px] text-muted bg-surface-2")}>
           <span className="num">
             {fmtNum(total)} rows · {fmtNum(Math.min(loadedRows, total))} loaded
           </span>

@@ -12,6 +12,23 @@ pnpm dev            # http://localhost:5173
 pnpm build          # static bundle in dist/ (works from any path)
 ```
 
+## Studio (`/studio.html`)
+
+A second UI over the same data layer, next to the classic one at `/`. One large chart shows every trial as a dot, and the
+dots move to their new places when the view changes, so a trial can be followed from the history into a parameter plot.
+
+- **Studies** stay in the left panel (`[` hides it). The front page shows them all with a preview of their history.
+- **Views** (keys `1`-`6`): history, one parameter, two parameters (shaded by average result), all parameters, learning
+  curves, trade-off. Any parameter, numeric or categorical user attribute, duration or start time can be the X axis, the
+  Y axis or the colour.
+- **Click** a dot for its details, **shift-click** to compare up to five trials, **drag** a box to select. The right panel
+  then says what sets the selected trials apart. `j`/`k` step through trials, `Esc` closes.
+- **Parameters**, below the chart, plots each one against the result, most important first. **Trials** is the full table.
+- With a long tail of bad results the axis keeps to the useful range and says how many it squeezed; *Full range* shows all.
+
+The code is in `src/studio/`: `scene.ts` works out where everything goes, `Stage.tsx` draws and animates it,
+`fields.ts` turns a study's columns into axes.
+
 ## Backend
 
 The UI has its own backend, `optuna_dashboard/_next` (REST API v2), instead of the legacy

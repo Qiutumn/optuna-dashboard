@@ -16,7 +16,21 @@ const TAB_ITEMS: { tab: Tab; label: string; icon: typeof Table2 }[] = [
   { tab: "explore", label: "Explore", icon: Waypoints },
 ]
 
-export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpen: (o: boolean) => void; study: Study | null }) {
+export function CommandPalette({
+  open,
+  setOpen,
+  study,
+  pages,
+  onTrial,
+}: {
+  open: boolean
+  setOpen: (o: boolean) => void
+  study: Study | null
+  /** study pages to list instead of this UI's own tabs */
+  pages?: { label: string; icon: typeof Table2; go: () => void }[]
+  /** opens a trial; by default in the trials tab */
+  onTrial?: (n: number) => void
+}) {
   const { summaries: allSummaries, rules } = useSummaries()
   const [search, setSearch] = useState("")
   const prefs = useStudyPrefs()
@@ -83,7 +97,7 @@ export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpe
               <Command.Item
                 value={`trial ${trialHit.number}`}
                 className={itemCls}
-                onSelect={() => go(() => navigate({ page: "study", studyId: study.id, tab: "trials", trial: trialHit.number, param: null }))}
+                onSelect={() => go(() => (onTrial ? onTrial(trialHit.number) : navigate({ page: "study", studyId: study.id, tab: "trials", trial: trialHit.number, param: null })))}
               >
                 <Hash />
                 Open trial #{trialHit.number}
@@ -93,13 +107,8 @@ export function CommandPalette({ open, setOpen, study }: { open: boolean; setOpe
           )}
           {study && (
             <Command.Group heading={study.name} className={groupCls}>
-              {TAB_ITEMS.map(({ tab, label, icon: Icon }) => (
-                <Command.Item
-                  key={tab}
-                  value={`go ${label}`}
-                  className={itemCls}
-                  onSelect={() => go(() => navigate({ page: "study", studyId: study.id, tab, trial: null, param: null }))}
-                >
+              {(pages ?? TAB_ITEMS.map(({ tab, label, icon }) => ({ label, icon, go: () => navigate({ page: "study", studyId: study.id, tab, trial: null, param: null }) }))).map(({ label, icon: Icon, go: open }) => (
+                <Command.Item key={label} value={`go ${label}`} className={itemCls} onSelect={() => go(open)}>
                   <Icon />
                   Go to {label}
                 </Command.Item>
