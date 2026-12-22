@@ -1,7 +1,7 @@
 import "@fontsource-variable/red-hat-text/wght.css"
 import "@fontsource-variable/red-hat-display/wght.css"
 import "./studio.css"
-import { Moon, Search, Sun, Undo2 } from "lucide-react"
+import { Moon, Search, Sun, Table2, Undo2 } from "lucide-react"
 import { StrictMode, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { createRoot } from "react-dom/client"
 import { ReloadCtx } from "../app/reload"
@@ -35,22 +35,25 @@ function Actions({ onPalette }: { onPalette: () => void }) {
   )
 }
 
-function OpenStudy({ trial, param, onMenu, palette, setPalette }: { trial: number | null; param: string | null; onMenu: () => void; palette: boolean; setPalette: (v: boolean) => void }) {
+function OpenStudy({ table, trial, param, onMenu, palette, setPalette }: { table: boolean; trial: number | null; param: string | null; onMenu: () => void; palette: boolean; setPalette: (v: boolean) => void }) {
   const { study, objective } = useStudy()
   const [stored, setStored] = useViewState<View | null>(`s${study.id}.studio.view`, null)
   const { by } = fieldsOf(study)
   // Follow the defaults until the reader chooses; drop choices whose field has gone.
-  const view = stored && (stored.kind !== "scatter" || (by.has(stored.x) && (by.has(stored.y) || stored.y.startsWith("obj:")))) ? stored : firstView(study)
+  const view = stored && (stored.kind === "parallel" || stored.kind === "scatter" && (by.has(stored.x) && (by.has(stored.y) || stored.y.startsWith("obj:")))) ? stored : firstView(study)
   const set = useCallback((v: Partial<View>) => setStored((p) => ({ ...(p ?? firstView(study)), ...v })), [setStored, study])
   return (
     <>
-      <StudyScreen trial={trial} param={param} onMenu={onMenu} view={view} setViewState={set} actions={<Actions onPalette={() => setPalette(true)} />} />
+      <StudyScreen table={table} trial={trial} param={param} onMenu={onMenu} view={view} setViewState={set} actions={<Actions onPalette={() => setPalette(true)} />} />
       <CommandPalette
         open={palette}
         setOpen={setPalette}
         study={study}
-        pages={presetsOf(study, objective).map((p) => ({ label: p.label, icon: p.icon as never, go: () => set(p.view) }))}
-        onTrial={(n) => navigate({ page: "study", studyId: study.id, tab: "overview", trial: n, param: null })}
+        pages={[
+          ...presetsOf(study, objective).map((p) => ({ label: p.label, icon: p.icon as never, go: () => { set(p.view); navigate({ page: "study", studyId: study.id, tab: "overview", trial, param: null }) } })),
+          { label: "Trials table", icon: Table2, go: () => navigate({ page: "study", studyId: study.id, tab: "trials", trial, param: null }) },
+        ]}
+        onTrial={(n) => navigate({ page: "study", studyId: study.id, tab: table ? "trials" : "overview", trial: n, param: null })}
       />
     </>
   )
@@ -100,7 +103,7 @@ function App() {
         <>
           <button type="button" className="hidden max-[1099px]:block fixed inset-0 z-40 bg-black/40" onClick={() => setSide(false)} aria-label="Close the study list" />
           <div className={cx("h-full shrink-0 max-[1099px]:fixed max-[1099px]:z-50 max-[1099px]:shadow-2xl")}>
-            <Side list={list} current={id ?? -1} onNavigate={() => !wide && setSide(false)} />
+            <Side list={list} tab={route.page === "study" && route.tab === "trials" ? "trials" : "overview"} current={id ?? -1} onNavigate={() => !wide && setSide(false)} />
           </div>
         </>
       )}
@@ -109,7 +112,7 @@ function App() {
       ) : study ? (
         <ReloadCtx.Provider value={data?.reload ?? (async () => {})}>
           <StudyProvider key={study.id} study={study}>
-            <OpenStudy trial={route.page === "study" ? route.trial : null} param={route.page === "study" ? route.param : null} onMenu={() => setSide(!side)} palette={palette} setPalette={setPalette} />
+            <OpenStudy table={route.page === "study" && route.tab === "trials"} trial={route.page === "study" ? route.trial : null} param={route.page === "study" ? route.param : null} onMenu={() => setSide(!side)} palette={palette} setPalette={setPalette} />
           </StudyProvider>
         </ReloadCtx.Provider>
       ) : (

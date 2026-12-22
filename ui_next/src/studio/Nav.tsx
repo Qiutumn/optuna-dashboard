@@ -63,7 +63,7 @@ function SortBox({ list, id }: { list: StudyList; id: string }) {
 }
 
 /** The studies stay one click away while you work in one of them. */
-export function Side({ list, current, onNavigate }: { list: StudyList; current: number; onNavigate: () => void }) {
+export function Side({ list, current, tab, onNavigate }: { list: StudyList; current: number; /** kept when switching studies */ tab: "overview" | "trials"; onNavigate: () => void }) {
   return (
     <nav className="side h-full w-[272px] shrink-0 flex flex-col" aria-label="Studies">
       <div className="px-3 pt-3 pb-2 flex flex-col gap-2">
@@ -87,7 +87,7 @@ export function Side({ list, current, onNavigate }: { list: StudyList; current: 
           return (
             <div key={s.id} className="relative group">
               <a
-                href={href({ page: "study", studyId: s.id, tab: "overview", trial: null, param: null })}
+                href={href({ page: "study", studyId: s.id, tab, trial: null, param: null })}
                 onClick={onNavigate}
                 aria-current={on ? "page" : undefined}
                 title={s.name}
@@ -98,9 +98,9 @@ export function Side({ list, current, onNavigate }: { list: StudyList; current: 
                   {m?.pinned && <Pin className="inline size-3 mr-1 -mt-0.5 fill-current" aria-label="Pinned" />}
                   <BreakableName name={s.name} />
                 </span>
-                <span className={cx("mt-0.5 flex items-center gap-1.5 text-[13px] num", on ? "text-[#4b5776]" : "text-side-muted")}>
+                <span className={cx("mt-0.5 flex items-center gap-2.5 text-[13px] num", on ? "text-[#4b5776]" : "text-side-muted")}>
                   <span className={cx("font-semibold", on ? "text-[#d8004f]" : "text-white/90")}>{best(s)}</span>
-                  <span>· {s.nTrials.toLocaleString()}</span>
+                  <span>{s.nTrials.toLocaleString()} {s.nTrials === 1 ? "trial" : "trials"}</span>
                   {!!c.Running && (
                     <span className="ml-auto inline-flex items-center gap-1">
                       <span className="size-1.5 rounded-full bg-current pulse-dot" /> {c.Running} running

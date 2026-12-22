@@ -1,4 +1,4 @@
-import { ChevronDown, ChartSpline, Grid2x2, History, PanelLeft, Scale, ScatterChart, SlidersVertical } from "lucide-react"
+import { ChevronDown, Grid2x2, History, PanelLeft, Scale, ScatterChart, SlidersVertical, Table2 } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { navigate } from "../app/router"
 import { useStudy } from "../app/studyContext"
@@ -13,6 +13,7 @@ import { fieldsOf } from "./fields"
 import { Inspector } from "./Inspector"
 import { better, colourOf, type View } from "./scene"
 import { Stage } from "./Stage"
+import { TableTab } from "./TableTab"
 
 type Preset = { id: string; label: string; icon: typeof History; view: Partial<View>; on: (v: View) => boolean }
 
@@ -31,7 +32,6 @@ export function presetsOf(study: Study, obj: number): Preset[] {
     out.push({ id: "pair", label: "Two parameters", icon: Grid2x2, view: { kind: "scatter", x: two[0].id, y: two[1].id }, on: (v) => v.kind === "scatter" && isAx(v.x) && isAx(v.y) })
     if (by.has(`obj:${obj}`)) out.push({ id: "parallel", label: "All parameters", icon: SlidersVertical, view: { kind: "parallel" }, on: (v) => v.kind === "parallel" })
   }
-  if (study.hasIntermediate) out.push({ id: "curves", label: "Learning curves", icon: ChartSpline, view: { kind: "curves" }, on: (v) => v.kind === "curves" })
   return out
 }
 
@@ -86,15 +86,21 @@ function Legend({ view }: { view: View }) {
   )
 }
 
-export function StudyScreen({ trial, param, actions, onMenu, view, setViewState }: { trial: number | null; param: string | null; actions: ReactNode; onMenu: () => void; view: View; setViewState: (v: Partial<View>) => void }) {
-  const { study, objective, setObjective } = useStudy()
-  const [dock, setDock] = useViewState<"params" | "trials">("studio.dock", "params")
+export function StudyScreen({ table, trial, param, actions, onMenu, view, setViewState }: { table: boolean; trial: number | null; param: string | null; actions: ReactNode; onMenu: () => void; view: View; setViewState: (v: Partial<View>) => void }) {
+  const { study, objective, setObjective, matching, source, query } = useStudy()
   const [dockH, setDockH] = useViewState("studio.dockH", 0.36)
   const [pins, setPins] = useViewState<number[]>(`s${study.id}.studio.pins`, [])
   const { list, by } = fieldsOf(study)
   const presets = useMemo(() => presetsOf(study, objective), [study, objective])
   const [info, setInfo] = useState(false)
   const mid = useRef<HTMLDivElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
+  // On a narrow screen the row of tabs scrolls: keep the active one in sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the tab changes
+  useEffect(() => {
+    const el = tabs.current?.querySelector<HTMLElement>("[aria-selected=true]")
+    if (el && tabs.current) tabs.current.scrollLeft = el.offsetLeft - tabs.current.offsetLeft - 40
+  }, [table, view])
 
   const setView = useCallback(
     (v: Partial<View>) => {
@@ -105,7 +111,17 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
     },
     [view, setObjective, setViewState],
   )
-  const go = useCallback((n: number | null) => navigate({ page: "study", studyId: study.id, tab: "overview", trial: n, param: null }, true), [study.id])
+  const tab = table ? "trials" : "overview"
+  const go = useCallback((n: number | null) => navigate({ page: "study", studyId: study.id, tab, trial: n, param: null }, true), [study.id, tab])
+  const show = useCallback((t: "overview" | "trials") => navigate({ page: "study", studyId: study.id, tab: t, trial, param: null }), [study.id, trial])
+  const chart = useCallback(
+    (v: Partial<View>) => {
+      setView(v)
+      if (table) show("overview")
+    },
+    [setView, show, table],
+  )
+  const onPlot = useCallback((p: string) => chart({ kind: "scatter", x: `param:${p}`, y: `obj:${objective}` }), [chart, objective])
   const onPick = useCallback(
     (n: number | null, add: boolean) => {
       if (n !== null && add) {
@@ -135,11 +151,12 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
       const el = e.target as HTMLElement
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return
       const k = Number(e.key)
-      if (k >= 1 && k <= presets.length) setView(presets[k - 1].view)
+      if (k >= 1 && k <= presets.length) chart(presets[k - 1].view)
+      else if (e.key === "t" || k === presets.length + 1) show(table ? "overview" : "trials")
       else if (e.key === "Escape") {
         if (pins.length) setPins([])
         else go(null)
-      } else if (trial !== null && dock !== "trials" && (e.key === "j" || e.key === "k")) {
+      } else if (trial !== null && !table && (e.key === "j" || e.key === "k")) {
         const i = study.trials.findIndex((t) => t.number === trial)
         const t = study.trials[i + (e.key === "j" ? 1 : -1)]
         if (t) go(t.number)
@@ -147,14 +164,14 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
     }
     window.addEventListener("keydown", key)
     return () => window.removeEventListener("keydown", key)
-  }, [presets, setView, go, trial, dock, study, pins, setPins])
+  }, [presets, chart, show, table, go, trial, study, pins, setPins])
 
   const groups = (keep: (f: (typeof list)[number]) => boolean): [string, { id: string; label: string }[]][] =>
     (["Objective", "Parameter", "Trial", "User attribute"] as const).map((g) => [g === "User attribute" ? "User attributes" : g === "Trial" ? "Trial" : `${g}s`, list.filter((f) => f.group === g && keep(f))])
   const fx = by.get(view.x)
   const fy = by.get(view.y)
   const scatter = view.kind === "scatter"
-  const goal = scatter ? (view.y.startsWith("obj:") ? Number(view.y.slice(4)) : null) : view.kind === "curves" ? objective : null
+  const goal = scatter ? (view.y.startsWith("obj:") ? Number(view.y.slice(4)) : null) : null
   const open = trial !== null || pins.length > 1 || info
 
   const grip = (e: React.PointerEvent) => {
@@ -187,17 +204,24 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
       <div className="flex-1 min-h-0 flex relative">
         <div ref={mid} className="flex-1 min-w-0 flex flex-col">
           <div className="px-4 pt-3 flex flex-col gap-2 shrink-0">
-            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Arrange the trials by">
+            <div ref={tabs} className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Arrange the trials by">
               {presets.map((p) => {
-                const on = p.on(view)
+                const on = !table && p.on(view)
                 return (
-                  <button key={p.id} type="button" role="tab" aria-selected={on} className={cx("btn", !on && "plain")} aria-pressed={on} onClick={() => !on && setView(p.view)}>
+                  <button key={p.id} type="button" role="tab" aria-selected={on} className={cx("btn", !on && "plain")} aria-pressed={on} onClick={() => !on && (table && p.on(view) ? show("overview") : chart(p.view))}>
                     <p.icon className="size-4" />
                     {p.label}
                   </button>
                 )
               })}
+              <span className="w-px my-1.5 mx-2 bg-line-strong shrink-0" />
+              <button type="button" role="tab" aria-selected={table} className={cx("btn", !table && "plain")} aria-pressed={table} onClick={() => !table && show("trials")} title="All trials with their parameters (t)">
+                <Table2 className="size-4" />
+                Trials table
+                <span className="num font-medium opacity-70">{matching.length.toLocaleString()}</span>
+              </button>
             </div>
+            {!table && (<>
             <div className="flex flex-wrap items-center gap-2">
               {scatter && (
                 <>
@@ -228,12 +252,16 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
             </div>
             <div className="flex items-baseline justify-between gap-6 text-[13px] min-h-5">
               <span className="min-w-0 truncate">
-                {(scatter || view.kind === "curves") && <b className="font-semibold">{scatter ? (fy?.label ?? study.objectiveNames[objective]) : study.objectiveNames[objective]}</b>}
+                {scatter && <b className="font-semibold">{fy?.label ?? study.objectiveNames[objective]}</b>}
                 {goal !== null && <span className="text-faint ml-2">{better(study, goal)}</span>}
               </span>
               <Legend view={view} />
             </div>
+            </>)}
           </div>
+          {table ? (
+            <TableTab selected={trial} pins={pins} onPick={onPick} onPlot={onPlot} />
+          ) : (<>
           <div className="flex-1 min-h-0 min-w-0">
             <Stage view={view} selected={trial} pins={pins} onPick={onPick} />
           </div>
@@ -241,11 +269,12 @@ export function StudyScreen({ trial, param, actions, onMenu, view, setViewState 
             <span className="absolute left-1/2 -translate-x-1/2 top-0.5 w-10 h-1 rounded-full bg-line-strong group-hover:bg-accent" />
           </div>
           <div className="shrink-0 border-t border-line pt-1" style={{ height: `${dockH * 100}%` }}>
-            <Dock view={view} setView={setView} tab={dock} setTab={setDock} selected={trial} />
+            <Dock view={view} setView={setView} selected={trial} />
           </div>
+          </>)}
         </div>
-        <aside className={cx("w-[330px] shrink-0 border-l border-line bg-surface min-h-0", "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl max-lg:max-w-full", !open && "max-lg:hidden")}>
-          <Inspector selected={trial} pins={pins} onPick={onPick} clearPins={() => setPins([])} />
+        <aside className={cx("w-[330px] shrink-0 border-l border-line bg-surface min-h-0", "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-2xl max-lg:max-w-full", !open && (table ? "hidden" : "max-lg:hidden"))}>
+          <Inspector order={table ? source.matching(query) : undefined} selected={trial} pins={pins} onPick={onPick} clearPins={() => setPins([])} />
         </aside>
       </div>
     </div>

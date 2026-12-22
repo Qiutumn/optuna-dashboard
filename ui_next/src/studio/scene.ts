@@ -5,7 +5,7 @@ import { type Field, fieldsOf, makeScale, qualityOf, type Scale, stepOf, tickLab
 
 /** What the big chart shows. The same trials are only placed differently in each view. */
 export interface View {
-  kind: "scatter" | "parallel" | "curves"
+  kind: "scatter" | "parallel"
   x: string
   y: string
   color: string
@@ -35,7 +35,7 @@ export interface Scene {
   rect: Rect
   rail: boolean
   axes: Axis[]
-  /** polylines per trial index (parallel axes, curves), flat x,y pairs; NaN breaks the line */
+  /** polylines per trial index (parallel axes), flat x,y pairs; NaN breaks the line */
   lines: Map<number, Float32Array> | null
   /** best-so-far steps, Pareto front or running median, in pixels */
   path: { kind: "best" | "front" | "median"; pts: [number, number][]; breaks?: boolean } | null
@@ -54,7 +54,6 @@ export function buildScene(study: Study, view: View, obj: number, w: number, h: 
   const n = study.trials.length
   const s: Scene = { tx: new Float32Array(n), ty: new Float32Array(n), place: new Uint8Array(n), rect: { l: L, t: T, r: w - R, b: h - B }, rail: false, axes: [], lines: null, path: null, heat: null, cut: 0, note: "", empty: null }
   if (view.kind === "parallel") parallel(s, study, view, obj, w, h)
-  else if (view.kind === "curves") curves(s, study, view, obj)
   else scatter(s, study, view, obj, w, h, paint)
   return s
 }
@@ -283,47 +282,6 @@ function parallel(s: Scene, study: Study, view: View, obj: number, w: number, h:
   })
   const total = list.filter((f) => f.group === "Parameter").length
   s.note = total > room ? `The ${room} most important of ${total} parameters. Drag along an axis to filter` : "Drag along an axis to filter"
-}
-
-function curves(s: Scene, study: Study, view: View, obj: number) {
-  const all: number[] = []
-  let lo = Number.POSITIVE_INFINITY
-  let hi = Number.NEGATIVE_INFINITY
-  for (const t of study.trials)
-    for (const [st, v] of t.intermediate) {
-      lo = Math.min(lo, st)
-      hi = Math.max(hi, st)
-      if (v !== null) all.push(v)
-    }
-  if (!all.length) {
-    s.empty = "No trial has reported steps."
-    return
-  }
-  const { l, t, r, b } = s.rect
-  const mk = (label: string, v: number[], int: boolean): Field => ({ id: `~${label}`, label, group: "Trial", kind: "num", v: Float64Array.from(v), log: false, canLog: false, int })
-  const vals = all.length > 60_000 ? all.filter((_, i) => i % Math.ceil(all.length / 60_000) === 0) : all
-  const sx = makeScale(mk("step", [lo, hi], true), (r - l) / 95)
-  const sy = makeScale(mk("reported value", vals, false), (b - t) / 58, { trim: view.full ? null : study.directions[obj] })
-  s.axes = [
-    { field: mk("step", [lo, hi], true), scale: sx, px: 0 },
-    { field: mk("reported value", vals, false), scale: sy, px: 0 },
-  ]
-  s.cut = sy.cut ? 1 : 0
-  s.lines = new Map()
-  study.trials.forEach((tr, i) => {
-    const pts = tr.intermediate.filter((p) => p[1] !== null)
-    if (!pts.length) return
-    const p = new Float32Array(pts.length * 2)
-    pts.forEach(([st, v], k) => {
-      p[k * 2] = l + sx.u(st) * (r - l)
-      p[k * 2 + 1] = b - sy.u(v as number) * (b - t)
-    })
-    s.lines?.set(i, p)
-    s.tx[i] = p[p.length - 2]
-    s.ty[i] = p[p.length - 1]
-    s.place[i] = 1
-  })
-  s.note = "Each line is one trial's reported values; the dot is its last step"
 }
 
 /** Colour index per trial into a table; 0 = no value. */

@@ -341,7 +341,7 @@ export function Stage({ view, selected, pins, onPick }: { view: View; selected: 
       onPointerMove={(e) => {
         const p = spot(e)
         const d = down.current
-        if (d && (drag || Math.hypot(p.x - d.x, p.y - d.y) > 6) && view.kind !== "curves") {
+        if (d && (drag || Math.hypot(p.x - d.x, p.y - d.y) > 6)) {
           setHover(null)
           setDrag({ x0: d.x, y0: d.y, x1: p.x, y1: p.y })
         } else if (!d) setHover(nearest(p.x, p.y))

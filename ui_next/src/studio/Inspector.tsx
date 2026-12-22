@@ -1,14 +1,14 @@
 import { Check, ChevronLeft, ChevronRight, Copy, GitCompareArrows, Pencil, X } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { useStudy } from "../app/studyContext"
-import { StateBar } from "../components/ui"
+import { STATE_LABEL } from "../components/ui"
 import { TrialEditPanel } from "../components/TrialEditPanel"
 import { trialEditingAvailable } from "../data/api"
 import { flattenAttrs } from "../lib/attrs"
 import { cx, fmtDate, fmtDuration, fmtNum, fmtParam } from "../lib/format"
 import { similarTrials, unit } from "../lib/insights"
 import { constantParams, objectiveValue, quantiles, sign } from "../lib/stats"
-import type { ParamValue, Study, Trial } from "../types"
+import type { ParamValue, Study, Trial, TrialState } from "../types"
 import { setHover, usePaint } from "./draw"
 import { fieldsOf, qualityOf, stepOf } from "./fields"
 
@@ -65,6 +65,33 @@ function TrialLink({ t, study, obj, onPick, note }: { t: Trial; study: Study; ob
   )
 }
 
+const ORDER: TrialState[] = ["Complete", "Pruned", "Fail", "Running", "Waiting"]
+
+/** Trials by state, in the colours the chart uses. A study where every trial finished needs no bar. */
+function States() {
+  const { study } = useStudy()
+  const paint = usePaint()
+  const has = ORDER.filter((s) => study.stateCounts[s])
+  if (has.length < 2) return null
+  return (
+    <div className="mt-5">
+      <div className="flex gap-0.5 h-2">
+        {has.map((s, i) => (
+          <div key={s} className={cx("min-w-1", i === 0 && "rounded-l-full", i === has.length - 1 && "rounded-r-full")} style={{ flexGrow: study.stateCounts[s], background: paint.states[s] }} />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3.5 gap-y-0.5 text-[13px] text-muted">
+        {has.map((s) => (
+          <span key={s} className="inline-flex items-center gap-1.5 whitespace-nowrap num">
+            <span className="size-2.5 rounded-full" style={{ background: paint.states[s] }} />
+            {(study.stateCounts[s] ?? 0).toLocaleString()} {STATE_LABEL[s]}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Nothing selected: how the study is doing and its best trials. */
 function Summary({ onPick }: { onPick: (n: number, add: boolean) => void }) {
   const { study, objective } = useStudy()
@@ -75,7 +102,7 @@ function Summary({ onPick }: { onPick: (n: number, add: boolean) => void }) {
     return study.trials.filter((t) => objectiveValue(t, objective) !== null).sort((a, b) => s * ((objectiveValue(a, objective) as number) - (objectiveValue(b, objective) as number)))
   }, [study, objective])
   const facts = useMemo(() => {
-    const out: [string, ReactNode][] = []
+    const out: [string, ReactNode][] = [["Trials", study.trials.length.toLocaleString()]]
     const durs = study.trials.filter((t) => t.state === "Complete" && t.end !== null && t.start > 0).map((t) => (t.end as number) - t.start)
     if (durs.length) out.push(["Typical trial", fmtDuration(quantiles(durs, [0.5])[0])])
     const total = study.trials.reduce((a, t) => a + (t.end !== null && t.start > 0 ? t.end - t.start : 0), 0)
@@ -105,7 +132,7 @@ function Summary({ onPick }: { onPick: (n: number, add: boolean) => void }) {
       ) : (
         <div className="font-display font-bold text-[24px]">{study.trials.length ? "No result yet" : "No trials yet"}</div>
       )}
-      {study.trials.length > 0 && <StateBar className="mt-5 [&_.text-\[11px\]]:text-[13px]" counts={study.stateCounts} total={study.trials.length} legend />}
+      {study.trials.length > 0 && <States />}
       {facts.length > 0 && (
         <dl className="mt-5 grid gap-1.5">
           {facts.map(([k, v]) => (
@@ -190,32 +217,7 @@ function Settings({ t, limit }: { t: Trial; limit?: number }) {
   )
 }
 
-function Steps({ t }: { t: Trial }) {
-  const pts = t.intermediate.filter((p): p is [number, number] => p[1] !== null)
-  if (pts.length < 2) return null
-  const xs = pts.map((p) => p[0])
-  const ys = pts.map((p) => p[1])
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${((x - x0) / (x1 - x0 || 1)) * 300} ${70 - ((y - y0) / (y1 - y0 || 1)) * 64}`).join("")
-  return (
-    <>
-      <H aside={`${pts.length} steps`}>Reported values</H>
-      <svg viewBox="0 0 300 74" className="w-full h-[74px]" preserveAspectRatio="none" role="img" aria-label={`From ${fmtNum(ys[0], 4)} to ${fmtNum(ys[ys.length - 1], 4)}`}>
-        <path d={d} fill="none" stroke="var(--color-accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      </svg>
-      <div className="flex justify-between text-[13px] text-faint num">
-        <span>
-          {fmtNum(ys[0], 4)} at {x0}
-        </span>
-        <span>
-          {fmtNum(ys[ys.length - 1], 4)} at {x1}
-        </span>
-      </div>
-    </>
-  )
-}
-
-function OneTrial({ t, onPick, pinned }: { t: Trial; onPick: (n: number | null, add: boolean) => void; pinned: boolean }) {
+function OneTrial({ t, order, onPick, pinned }: { t: Trial; order: Trial[]; onPick: (n: number | null, add: boolean) => void; pinned: boolean }) {
   const { study, objective } = useStudy()
   const [editing, setEditing] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new trial leaves edit mode
@@ -228,18 +230,19 @@ function OneTrial({ t, onPick, pinned }: { t: Trial; onPick: (n: number | null, 
   const isBest = study.bestTrials.includes(t)
   const n = study.trials.filter((_, k) => !Number.isNaN(q[k])).length
   const say: Record<string, string> = { Complete: "Completed", Pruned: "Pruned", Fail: "Failed", Running: "Running", Waiting: "Queued" }
+  const at = order.indexOf(t)
   const step = (d: number) => {
-    const x = study.trials[i + d]
+    const x = order[at + d]
     if (x) onPick(x.number, false)
   }
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center gap-0.5 pl-5 pr-3 pt-4 pb-1">
         <h2 className="font-bold text-[20px] mr-auto">Trial {t.number}</h2>
-        <button type="button" className="btn icon plain" onClick={() => step(-1)} disabled={i <= 0} aria-label="Previous trial" title="Previous trial (k)">
+        <button type="button" className="btn icon plain" onClick={() => step(-1)} disabled={at <= 0} aria-label="Previous trial" title="Previous trial (k)">
           <ChevronLeft className="size-4" />
         </button>
-        <button type="button" className="btn icon plain" onClick={() => step(1)} disabled={i >= study.trials.length - 1} aria-label="Next trial" title="Next trial (j)">
+        <button type="button" className="btn icon plain" onClick={() => step(1)} disabled={at < 0 || at >= order.length - 1} aria-label="Next trial" title="Next trial (j)">
           <ChevronRight className="size-4" />
         </button>
         <button type="button" className="btn icon plain" onClick={() => onPick(null, false)} aria-label="Close trial" title="Close (Esc)">
@@ -279,7 +282,6 @@ function OneTrial({ t, onPick, pinned }: { t: Trial; onPick: (n: number | null, 
           </div>
           <H>Settings</H>
           <Settings t={t} />
-          <Steps t={t} />
           {near.length > 0 && (
             <>
               <H>Closest settings</H>
@@ -482,11 +484,11 @@ function Selection({ onPick }: { onPick: (n: number, add: boolean) => void }) {
   )
 }
 
-export function Inspector({ selected, pins, onPick, clearPins }: { selected: number | null; pins: number[]; onPick: (n: number | null, add: boolean) => void; clearPins: () => void }) {
+export function Inspector({ order, selected, pins, onPick, clearPins }: { /** what previous and next step through */ order?: Trial[]; selected: number | null; pins: number[]; onPick: (n: number | null, add: boolean) => void; clearPins: () => void }) {
   const { study, isFiltered } = useStudy()
   const t = selected === null ? undefined : study.trials.find((x) => x.number === selected)
   const cmp = pins.map((n) => study.trials.find((x) => x.number === n)).filter((x) => x !== undefined)
   if (cmp.length > 1) return <Compare trials={cmp} onPick={onPick} clear={clearPins} />
-  if (t) return <OneTrial t={t} onPick={onPick} pinned={pins.includes(t.number)} />
+  if (t) return <OneTrial t={t} order={order ?? study.trials} onPick={onPick} pinned={pins.includes(t.number)} />
   return <div className="h-full overflow-y-auto">{isFiltered ? <Selection onPick={onPick} /> : <Summary onPick={onPick} />}</div>
 }

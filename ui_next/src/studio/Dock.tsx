@@ -4,7 +4,6 @@ import { useStudy } from "../app/studyContext"
 import { MigrateChoices } from "../components/MigrateChoices"
 import { trialEditingAvailable } from "../data/api"
 import { cx } from "../lib/format"
-import { TrialsTable } from "../pages/TrialsTable"
 import type { ParamDef, Study } from "../types"
 import { context, usePaint, useSize } from "./draw"
 import { type Field, fieldsOf, makeScale, qualityOf, stepOf } from "./fields"
@@ -36,7 +35,9 @@ const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Stu
       for (const i of idx) {
         const on = !match || match.has(study.trials[i].number)
         if (on !== (pass === 1)) continue
-        ctx.globalAlpha = on ? 1 : 0.14
+        // Results squeezed to the edge only hint at where the poor ones are.
+        const cut = sy.u(fy.v[i]) <= 0 || sy.u(fy.v[i]) >= 1
+        ctx.globalAlpha = on ? (cut && q[i] > 0.5 ? 0.35 : 1) : 0.14
         ctx.fillStyle = paint.ramp[stepOf(q[i])]
         const [x, y] = at(i)
         ctx.beginPath()
@@ -68,9 +69,8 @@ const Mini = memo(function Mini({ study, f, obj, match, selected }: { study: Stu
   )
 })
 
-export function Dock({ view, setView, tab, setTab, selected }: { view: View; setView: (v: Partial<View>) => void; tab: "params" | "trials"; setTab: (t: "params" | "trials") => void; selected: number | null }) {
-  const { study, objective, matching, matchingSet, isFiltered } = useStudy()
-  const [slot, setSlot] = useState<HTMLElement | null>(null)
+export function Dock({ view, setView, selected }: { view: View; setView: (v: Partial<View>) => void; selected: number | null }) {
+  const { study, objective, matchingSet, isFiltered } = useStudy()
   const [editing, setEditing] = useState<Extract<ParamDef, { type: "categorical" }> | null>(null)
   const params = useMemo(() => {
     const imp = new Map(study.importance[objective] ?? study.importance[0] ?? [])
@@ -86,31 +86,14 @@ export function Dock({ view, setView, tab, setTab, selected }: { view: View; set
     if (axis === "y") setView({ kind: "scatter", y: f.id, x: view.x === f.id || !view.x.startsWith("param:") ? (params.find((p) => p.f.id !== f.id)?.f.id ?? view.x) : view.x })
     else setView({ kind: "scatter", x: f.id, y: pair && view.y !== f.id ? view.y : `obj:${objective}` })
   }
-  const T = ({ id, label, n }: { id: "params" | "trials"; label: string; n: number }) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === id}
-      onClick={() => setTab(id)}
-      className={cx("h-10 px-1 font-display font-bold text-[15px] border-b-[3px] cursor-pointer", tab === id ? "border-accent text-fg" : "border-transparent text-faint hover:text-fg")}
-    >
-      {label} <span className="num font-semibold text-[13px] text-faint">{n.toLocaleString()}</span>
-    </button>
-  )
   return (
     <section className="h-full flex flex-col min-h-0 bg-surface">
-      <div className="flex items-center gap-5 px-4 border-b border-line shrink-0" role="tablist">
-        <T id="params" label="Parameters" n={params.length} />
-        <T id="trials" label="Trials" n={matching.length} />
-        <div className="ml-auto text-[13px] text-faint" ref={setSlot}>
-          {tab === "params" && params.length > 0 && <span className="max-md:hidden">Most important first. Click one to plot it.</span>}
-        </div>
+      <div className="flex items-baseline gap-2 px-4 pt-2.5 shrink-0">
+        <h2 className="font-bold text-[16px]">Parameters</h2>
+        <span className="num text-[13px] text-faint">{params.length}</span>
+        {params.length > 0 && <span className="ml-auto text-[13px] text-faint max-md:hidden">Most important first. Click one to plot it.</span>}
       </div>
-      {tab === "trials" ? (
-        <div className="flex-1 min-h-0">
-          <TrialsTable selected={selected} slot={slot} />
-        </div>
-      ) : params.length ? (
+      {params.length ? (
         <div className="flex-1 min-h-0 overflow-auto p-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${TILE_W}px, 1fr))`, gridAutoRows: "minmax(138px, 1fr)" }}>
           {params.map(({ f, imp }) => {
             const onX = view.kind === "scatter" && view.x === f.id
